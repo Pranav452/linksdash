@@ -1,49 +1,43 @@
 'use client';
-import { useStats, signed, dShort } from '@/lib/client';
-import { Card, Tile, PageTitle, ErrorNote, Pill } from '@/components/ui';
-import { Histogram } from '@/components/lazy';
-import Sub from '../Sub';
-import Link from 'next/link';
-
-type D = { tiles: { median: { v: number }; onTime: { v: number; d: number }; late: { v: number; d: number }; dwell: { v: number; d: number } }; bins: { from: number; n: number }[]; median: number; p90: number; lanes: { lane: string; mode: string; days: number; delta: number; n: number }[]; late: { job: string; lane: string; carrier: string; etd: string; atd: string; slip: number }[]; n: number };
+import { useStats, signed, fmt, pctf, dShort, useGF, withGF } from '@/lib/client';
+import { Card, Tile, ErrorNote, Pill } from '@/components/ui';
+import { PageHeader, SectionTitle, Legend, Stat } from '@/components/Page';
+import { Table } from '@/components/Table';
+import { Histogram, Lines, VBars } from '@/components/lazy';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const NAVY = '#2D3688', RED = '#D33A35', PERI = '#6C7BD0', OK = '#2E8B6E';
+const LEGS: [string, string][] = [['pickupToDeparture', 'Pickup → Departure'], ['departureToArrival', 'Departure → Arrival'], ['arrivalToDelivery', 'Arrival → Delivery'], ['pickupToArrival', 'Pickup → Arrival'], ['departureToDelivery', 'Departure → Delivery'], ['pickupToDelivery', 'Pickup → Delivery']];
 
 export default function Transit() {
-  const { data, error } = useStats<D>('transit'); const t = data?.tiles;
-  const maxD = data ? Math.max(...data.lanes.map(l => l.days)) * 1.08 : 1;
+  const { qs } = useGF(); const { data: t, error } = useStats<any>('transit'); const k = t?.kpis;
   return (
     <>
-      <PageTitle eyebrow="05  TRANSIT TIME" title="See which lanes slip." sub="Door-to-door days and ATD vs ETD, lane by lane." />
-      <Sub />
+      <PageHeader title="Transit performance" sub="Door-to-door days, ATD vs ETD and ATA vs ETA, lane by lane" exportOpts={{ title: 'Transit performance', preset: 'Operations', sections: ['Shipments', 'Milestones', 'Liner performance'] }} />
       {error && <ErrorNote msg={error.message} />}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Tile first label="Median transit" v={t?.median.v} suf=" d" />
-        <Tile label="On-time arrival" v={t?.onTime.v} dec={1} suf="%" delta={t && signed(t.onTime.d, 1, ' pt')} good={!!t && t.onTime.d >= 0} delay={120} />
-        <Tile label="Late departures" v={t?.late.v} dec={1} suf="%" delta={t && signed(t.late.d, 1, ' pt')} good={!!t && t.late.d <= 0} delay={240} />
-        <Tile label="Dwell at POD" v={t?.dwell.v} dec={1} suf=" d" delta={t && signed(t.dwell.d, 1, ' d')} good={!!t && t.dwell.d <= 0} delay={360} />
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <Tile first label="Median sea transit" v={k?.median} suf=" d" loading={!k} sub="ATD → ATA" />
+        <Tile label="Avg transit (all)" v={k?.avg} dec={1} suf=" d" loading={!k} delay={60} />
+        <Tile label="On-time arrival" v={k?.onTime} dec={1} suf="%" delta={k && signed((k.onTime ?? 0) - (k.onTimePrev ?? 0), 1, ' pt')} good={(k?.onTime ?? 0) >= (k?.onTimePrev ?? 0)} loading={!k} delay={120} />
+        <Tile label="Late departures" v={k?.lateDep} dec={1} suf="%" loading={!k} delay={180} sub="ATD > ETD" />
+        <Tile label="Dwell arrival → delivery" v={k?.dwell} dec={1} suf=" d" loading={!k} delay={240} />
+        <Tile label="Bookings rolled" v={t?.rolled} loading={!t} delay={300} sub="missed vessel cut-off" />
       </div>
-      <div className="grid lg:grid-cols-2 gap-4 mt-4">
-        <Card title="Transit days · distribution" right={data && <span className="text-[13px] text-mute">{data.n} sea arrivals</span>} delay={150}>
-          {data ? <Histogram bins={data.bins} median={data.median} p90={data.p90} /> : <div className="skel h-[300px]" />}
-        </Card>
-        <Card title="Average transit by lane" delay={250}>
-          {data ? data.lanes.map((l, i) => (
-            <div key={l.lane} className="grid grid-cols-[minmax(0,130px)_1fr_auto_auto] sm:grid-cols-[150px_1fr_64px_44px] items-center gap-3 py-3.5 border-b border-line last:border-0">
-              <span className="font-[family-name:var(--font-mono)] text-[14px] truncate">{l.lane}{l.mode === 'Air' ? ' (air)' : ''}</span>
-              <span className="h-3 rounded-full bg-mist overflow-hidden"><span className="block h-full rounded-full bar-x" style={{ width: `${(l.days / maxD) * 100}%`, background: l.delta > 2 ? '#D33A35' : '#2D3688', animationDelay: `${i * 80}ms` }} /></span>
-              <span className="text-right font-bold text-[15px]">{l.days.toFixed(1)} d</span>
-              <span className={`text-right font-bold text-[13px] ${l.delta > 0 ? 'text-red' : 'text-ok'}`}>{signed(l.delta, 1)}</span>
-            </div>)) : <div className="skel h-[300px]" />}
-        </Card>
+      <SectionTitle sub="current vs previous period">Transit by leg</SectionTitle>
+      <Card><div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">{LEGS.map(([key, lab]) => <Stat key={key} label={lab} value={t ? <>{fmt(t.legs[key], 1)} d <span className={`text-[11.5px] font-normal ${t.legs[key] > t.legsPrev[key] ? 'text-red' : 'text-ok'}`}>{t.legsPrev[key] != null ? signed(t.legs[key] - t.legsPrev[key], 1) : ''}</span></> : '…'} />)}</div></Card>
+      <div className="grid xl:grid-cols-2 gap-4 mt-4">
+        <Card title="Transit days · distribution (sea)" right={t && <span className="text-[12px] text-mute">{fmt(k.n)} arrivals</span>}>{t ? <Histogram bins={t.bins} median={t.median ?? 0} p90={t.p90} /> : <div className="skel h-[300px]" />}</Card>
+        <Card title="Delay distribution · ATA vs ETA">{t ? <VBars data={t.delay.map((b: any) => ({ label: b.name, n: b.n }))} series={[{ key: 'n', label: 'Shipments', color: NAVY }]} /> : <div className="skel h-[280px]" />}</Card>
       </div>
-      <Card title="Late departures · ATD > ETD" className="mt-4" delay={300} right={<Pill tone="bad">most recent</Pill>}>
-        <div className="overflow-x-auto"><table className="w-full text-[14px] min-w-[560px]">
-          <thead><tr className="text-left">{['Job', 'Lane', 'Carrier', 'ETD', 'ATD', 'Slip'].map(h => <th key={h} className="lbl font-normal pb-2 border-b border-line">{h}</th>)}</tr></thead>
-          <tbody>{data?.late.map(l => <tr key={l.job} className="border-b border-line last:border-0 hover:bg-ice">
-            <td className="py-2.5 font-[family-name:var(--font-mono)]"><Link href={`/shipments/${l.job}`} className="hover:text-navy underline-offset-2 hover:underline">{l.job}</Link></td>
-            <td className="font-[family-name:var(--font-mono)]">{l.lane}</td><td>{l.carrier}</td><td>{dShort(l.etd)}</td><td>{dShort(l.atd)}</td><td className="font-bold text-red">+{l.slip.toFixed(0)} d</td></tr>)}</tbody>
-        </table></div>
-        {data && !data.late.length && <p className="text-mute text-sm py-4">No late departures in this period.</p>}
-      </Card>
+      <div className="grid xl:grid-cols-2 gap-4 mt-4">
+        <Card title="Monthly transit by leg" right={<Legend items={[['Dep → Arr', NAVY], ['Dep → Del', RED], ['Pick → Del', PERI]]} />}>{t ? <Lines data={t.monthlyLegs} series={[{ key: 'dep2arr', label: 'Departure → Arrival', color: NAVY }, { key: 'dep2del', label: 'Departure → Delivery', color: RED }, { key: 'pick2del', label: 'Pickup → Delivery', color: PERI }]} unit=" d" /> : <div className="skel h-[280px]" />}</Card>
+        <Card title="Monthly on-time % and late shipments" right={<Legend items={[['On-time %', OK], ['Late', RED]]} />}>{t ? <Lines data={t.monthlyOnTime} series={[{ key: 'onTime', label: 'On-time %', color: OK }, { key: 'late', label: 'Late shipments', color: RED }]} dec={1} /> : <div className="skel h-[280px]" />}</Card>
+      </div>
+      <SectionTitle sub="sortable · click a lane for its shipments">Route performance</SectionTitle>
+      <Card><Table rows={t?.routes} pageSize={12} href={r => withGF(`/shipments?lane=${encodeURIComponent(r.lane as string)}`, qs)} cols={[{ key: 'lane', label: 'Lane', mono: true }, { key: 'mode', label: 'Mode' }, { key: 'n', label: 'Arrivals', align: 'right' }, { key: 'teu', label: 'TEU', align: 'right' }, { key: 'avg', label: 'Avg', align: 'right', render: r => `${fmt(r.avg as number, 1)} d` }, { key: 'median', label: 'Median', align: 'right', render: r => `${fmt(r.median as number, 1)} d` }, { key: 'min', label: 'Min', align: 'right', render: r => fmt(r.min as number, 1) }, { key: 'max', label: 'Max', align: 'right', render: r => fmt(r.max as number, 1) }, { key: 'onTime', label: 'On-time', align: 'right', render: r => <span className={(r.onTime as number) < 80 ? 'text-red font-bold' : 'text-ok font-bold'}>{pctf(r.onTime as number)}</span> }, { key: 'delay', label: 'Avg delay', align: 'right', render: r => signed(r.delay as number, 1, ' d') }]} /></Card>
+      <div className="grid xl:grid-cols-2 gap-4 mt-4">
+        <Card title="Slowest shipments"><Table rows={t?.slow} href={r => withGF(`/shipments/${r.job}`, qs)} cols={[{ key: 'job', label: 'Job', mono: true }, { key: 'client', label: 'Client' }, { key: 'lane', label: 'Lane', mono: true }, { key: 'transit', label: 'Transit', align: 'right', render: r => `${fmt(r.transit as number, 1)} d` }, { key: 'planned', label: 'Plan', align: 'right', render: r => `${r.planned} d` }, { key: 'hub', label: 'Via', render: r => (r.hub as string) || 'direct' }]} /></Card>
+        <Card title="Late departures · ATD > ETD" right={<Pill tone="bad">most recent</Pill>}><Table rows={t?.lateDep} href={r => withGF(`/shipments/${r.job}`, qs)} cols={[{ key: 'job', label: 'Job', mono: true }, { key: 'lane', label: 'Lane', mono: true }, { key: 'carrier', label: 'Carrier' }, { key: 'etd', label: 'ETD', render: r => dShort(r.etd as string) }, { key: 'atd', label: 'ATD', render: r => dShort(r.atd as string) }, { key: 'slip', label: 'Slip', align: 'right', render: r => <span className="text-red font-bold">+{fmt(r.slip as number, 0)} d</span> }, { key: 'rolled', label: 'Rolled', render: r => (r.rolled ? <Pill tone="bad">rolled</Pill> : '') }]} /></Card>
+      </div>
     </>
   );
 }

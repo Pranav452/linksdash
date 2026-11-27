@@ -10,7 +10,7 @@ import { pointAt, headingAt, type Pt } from '@/lib/geo';
 export type FleetDot = { job: string; mode: string; lng: number; lat: number; nx: number; ny: number; span: number; p: number; rate: number; late: boolean };
 export type Focus = { job: string; route: Pt[]; progress: number; rate: number; hub: { lng: number; lat: number; code: string } | null; origin: string; dest: string } | null;
 
-/** demo clock: 1 real second = 20 demo minutes */
+/** fleet clock: 1 real second = 20 fleet minutes */
 export const SPEED = 1200;
 const RED = '#D33A35', NAVY = '#2D3688', PALE = '#B9C2EA';
 
@@ -42,15 +42,15 @@ export default function LiveMap({ fleet, focus, onSelect, compact = false, inter
   const box = useRef<HTMLDivElement>(null), map = useRef<MlMap | null>(null), ready = useRef(false);
   const fleetRef = useRef(fleet), focusRef = useRef(focus), selRef = useRef(onSelect);
   const ship = useRef<Marker | null>(null), pins = useRef<Marker[]>([]);
-  const t0 = useRef(performance.now()), demoMs = useRef(0);
+  const t0 = useRef(performance.now()), fleetMs = useRef(0);
   const [clock, setClock] = useState(0);
   const [failed, setFailed] = useState(false);
   fleetRef.current = fleet; focusRef.current = focus; selRef.current = onSelect;
 
   const fleetGeo = (): GeoJSON.FeatureCollection<GeoJSON.Point> => {
-    const sel = focusRef.current?.job, dt = demoMs.current;
+    const sel = focusRef.current?.job, dt = fleetMs.current;
     return { type: 'FeatureCollection', features: fleetRef.current.filter(d => d.job !== sel).map(d => {
-      // each vessel steams from its current fix toward a look-ahead point on its own lane (server-sampled)
+      // each vessel steams from its current fix toward a look-ahead point on its own lane (server-computed)
       const k = Math.min(1, (d.rate * dt) / d.span);
       return { type: 'Feature', properties: { job: d.job, mode: d.mode }, geometry: { type: 'Point', coordinates: [d.lng + (d.nx - d.lng) * k, d.lat + (d.ny - d.lat) * k] } };
     }) };
@@ -58,7 +58,7 @@ export default function LiveMap({ fleet, focus, onSelect, compact = false, inter
 
   const placeShip = () => {
     const f = focusRef.current, m = map.current; if (!f || !m || !ship.current) return;
-    const p = Math.min(0.985, f.progress + f.rate * demoMs.current);
+    const p = Math.min(0.985, f.progress + f.rate * fleetMs.current);
     ship.current.setLngLat(pointAt(f.route, p));
     const inner = ship.current.getElement().querySelector<HTMLElement>('[data-ship]');
     if (inner) inner.style.transform = `rotate(${headingAt(f.route, p) - m.getBearing()}deg)`;
@@ -125,15 +125,15 @@ export default function LiveMap({ fleet, focus, onSelect, compact = false, inter
       if (focusRef.current) flyFocus(); else fitFleet(2600);
     });
 
-    // single rAF loop for the demo clock; stopped when hidden or reduced-motion
+    // single rAF loop for the fleet clock; stopped when hidden or reduced-motion
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let raf = 0, last = 0, lastUi = 0;
     const tick = (t: number) => {
       raf = requestAnimationFrame(tick);
       if (t - last < 33) return; // ~30 fps is plenty for a slow-moving fleet
-      demoMs.current += (t - (last || t)) * SPEED; last = t;
+      fleetMs.current += (t - (last || t)) * SPEED; last = t;
       if (ready.current) { placeShip(); (map.current?.getSource('fleet') as GeoJSONSource | undefined)?.setData(fleetGeo()); }
-      if (t - lastUi > 1000) { lastUi = t; setClock(demoMs.current); }
+      if (t - lastUi > 1000) { lastUi = t; setClock(fleetMs.current); }
     };
     const start = () => { if (!reduce && !raf && document.visibilityState === 'visible') { last = 0; raf = requestAnimationFrame(tick); } };
     const stop = () => { cancelAnimationFrame(raf); raf = 0; };
@@ -147,7 +147,7 @@ export default function LiveMap({ fleet, focus, onSelect, compact = false, inter
   useEffect(() => { const m = map.current; if (m && ready.current) (m.getSource('fleet') as GeoJSONSource)?.setData(fleetGeo()); }, [fleet]); // eslint-disable-line react-hooks/exhaustive-deps
   void t0;
 
-  const demoNow = new Date(Date.parse('2024-12-09T08:47:00Z') + clock);
+  const fleetNow = new Date(Date.parse('2024-12-09T08:47:00Z') + clock);
   const btn = 'w-[34px] h-[34px] rounded-[10px] bg-white/95 border border-line text-navy grid place-items-center hover:bg-mist shadow-[0_2px_8px_rgba(15,21,66,.25)]';
   return (
     <div className="absolute inset-0 bg-deep">
@@ -155,8 +155,8 @@ export default function LiveMap({ fleet, focus, onSelect, compact = false, inter
       {failed && <div className="absolute inset-0 grid place-items-center text-pale text-sm p-6 text-center">The 3D map needs WebGL, which this browser has disabled. The shipment list still works.</div>}
       {!compact && <>
         <div className="absolute top-3 left-3 z-[5] bg-white/95 rounded-[10px] border border-line px-3 py-2 text-[12px] shadow-[0_2px_8px_rgba(15,21,66,.25)]">
-          <div className="flex items-center gap-2 font-bold text-ink"><span className="w-2 h-2 rounded-full bg-red live" />Live · demo clock</div>
-          <div className="font-[family-name:var(--font-mono)] text-mute mt-0.5">{demoNow.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} UTC</div>
+          <div className="flex items-center gap-2 font-bold text-ink"><span className="w-2 h-2 rounded-full bg-red live" />Live · fleet clock</div>
+          <div className="font-[family-name:var(--font-mono)] text-mute mt-0.5">{fleetNow.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} UTC</div>
         </div>
         <div className="absolute bottom-6 left-3 z-[5] bg-white/95 rounded-[10px] border border-line px-3 py-2 text-[12px] space-y-1 shadow-[0_2px_8px_rgba(15,21,66,.25)]">
           {[['At sea', RED, 'Sea'], ['In the air', PALE, 'Air'], ['On the road', '#7A84A8', 'Road']].map(([l, c, k]) => (

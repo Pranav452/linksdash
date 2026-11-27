@@ -4,7 +4,9 @@ import useSWR from 'swr';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { fetcher, dShort } from '@/lib/client';
-import { Card, PageTitle, Pill, ErrorNote } from '@/components/ui';
+import { Card, Pill, ErrorNote } from '@/components/ui';
+import { PageHeader } from '@/components/Page';
+import BulkTrack from './BulkTrack';
 import { RouteMap } from '@/components/lazy';
 import { TrackS } from '@/components/skeletons';
 
@@ -22,7 +24,7 @@ function Track() {
   const [text, setText] = useState(q);
   useEffect(() => setText(q), [q]);
   const { data, error, isLoading, mutate, isValidating } = useSWR<T>(`/api/track?q=${encodeURIComponent(q)}`, fetcher, { keepPreviousData: true });
-  const { data: sugg } = useSWR<{ rows: { ref: string; lane: string }[] }>('/api/shipments?mode=Sea&status=In%20transit&range=all', fetcher);
+  const { data: sugg } = useSWR<{ rows: { ref: string; lane: string }[] }>('/api/grid?mode=Sea&status=In%20transit&window=all&sort=eta&dir=asc', fetcher);
   const [refreshed, setRefreshed] = useState<number | null>(null);
   useEffect(() => setRefreshed(null), [q]);
 
@@ -37,7 +39,7 @@ function Track() {
 
   return (
     <>
-      <PageTitle eyebrow="01  TRACK & TRACE" title="Every box, live." sub="Carrier status pulled in automatically and refreshed every six hours." />
+      <PageHeader title="Track & trace" sub="Carrier status pulled in automatically, refreshed every six hours" exportOpts={false} />
       <form onSubmit={e => { e.preventDefault(); if (text.trim()) router.replace(`/tracking?q=${encodeURIComponent(text.trim())}`, { scroll: false }); }} className="flex flex-wrap items-center gap-3 mb-4">
         <label className="flex items-center gap-2.5 h-11 w-full sm:w-[420px] rounded-full bg-white border-[1.5px] border-line focus-within:border-navy px-4">
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="#7A84A8" strokeWidth="2"><circle cx="8" cy="8" r="6.5" /><path d="M13 13l4.5 4.5" strokeLinecap="round" /></svg>
@@ -89,6 +91,7 @@ function Track() {
           </div></div>
         </Card>
       </div>}
+      <BulkTrack />
     </>
   );
 }

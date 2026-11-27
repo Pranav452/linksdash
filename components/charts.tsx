@@ -186,3 +186,53 @@ export function RouteMap({ route, progress, labels }: { route: [number, number][
     </svg>
   );
 }
+
+// ---------- generic kit ----------
+export type Series = { key: string; label: string; color: string };
+function useTip() { const [t, setT] = useState<{ i: number } | null>(null); return { t, on: (i: number) => setT({ i }), off: () => setT(null) }; }
+function TipBox({ x, y, W, lines, title }: { x: number; y: number; W: number; title: string; lines: [string, string, string][] }) {
+  const w = 190, h = 26 + lines.length * 18, left = Math.max(4, Math.min(W - w - 4, x - w / 2));
+  return <g pointerEvents="none"><rect x={left} y={Math.max(2, y - h - 10)} width={w} height={h} rx={8} fill={C.ink} opacity={0.96} />
+    <text x={left + 12} y={Math.max(2, y - h - 10) + 18} fontSize={12} fontWeight={700} fill="#fff">{title}</text>
+    {lines.map(([c, l, v], i) => <g key={i}><rect x={left + 12} y={Math.max(2, y - h - 10) + 28 + i * 18} width={8} height={8} rx={2} fill={c} /><text x={left + 26} y={Math.max(2, y - h - 10) + 36 + i * 18} fontSize={11.5} fill="#E9ECF7">{l}</text><text x={left + w - 12} y={Math.max(2, y - h - 10) + 36 + i * 18} fontSize={11.5} fontWeight={700} textAnchor="end" fill="#fff">{v}</text></g>)}
+  </g>;
+}
+export function VBars({ data, series, stacked = false, unit = '', height = 300, label = 'label', dec = 0, highlightLast = false }: { data: Record<string, unknown>[]; series: Series[]; stacked?: boolean; unit?: string; height?: number; label?: string; dec?: number; highlightLast?: boolean }) {
+  const { t, on, off } = useTip();
+  const W = 720, H = height, top = 20, ch = H - 60, left = 44;
+  const val = (d: Record<string, unknown>, k: string) => Number(d[k] ?? 0) || 0;
+  const max = niceMax(Math.max(1, ...data.map(d => (stacked ? series.reduce((a, s) => a + val(d, s.key), 0) : Math.max(...series.map(s => val(d, s.key)))))));
+  const step = (W - left - 10) / Math.max(1, data.length), gw = Math.min(56, step * 0.7), bw = stacked ? gw : gw / series.length;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" onMouseLeave={off}>
+      {[0, 1, 2, 3, 4].map(i => <g key={i}><rect x={left} y={top + ch - (ch * i) / 4} width={W - left - 10} height={1} fill={C.line} /><text x={left - 6} y={top + ch - (ch * i) / 4 + 4} fontSize={11} textAnchor="end" fill={C.mute}>{nf((max * i) / 4)}</text></g>)}
+      {data.map((d, i) => { const x0 = left + i * step + (step - gw) / 2; let acc = 0; return (
+        <g key={i} onMouseEnter={() => on(i)}>
+          <rect x={left + i * step} y={top} width={step} height={ch} fill={t?.i === i ? 'rgba(233,236,247,.6)' : 'transparent'} />
+          {series.map((s, j) => { const v = val(d, s.key), h = (v / max) * ch; const y = stacked ? top + ch - acc - h : top + ch - h; const x = stacked ? x0 : x0 + j * bw; if (stacked) acc += h;
+            const col = highlightLast && i === data.length - 1 && series.length === 1 ? C.red : s.color;
+            return <rect key={s.key} className="bar-y" style={{ animationDelay: `${i * 35}ms` }} x={x} y={y} width={Math.max(1, bw - (stacked ? 0 : 2))} height={Math.max(0, h - (stacked ? 1 : 0))} rx={stacked ? 0 : 3} fill={col} />; })}
+          <text x={left + i * step + step / 2} y={top + ch + 18} textAnchor="middle" fontSize={data.length > 14 ? 9.5 : 11.5} fill={C.mute}>{String(d[label])}</text>
+        </g>); })}
+      {t && data[t.i] && <TipBox W={W} x={left + t.i * step + step / 2} y={top + 40} title={String(data[t.i][label])} lines={series.map(s => [s.color, s.label, `${nf(val(data[t.i], s.key), dec)}${unit}`])} />}
+    </svg>
+  );
+}
+export function Lines({ data, series, unit = '', height = 300, label = 'label', dec = 1, area = false, yMin }: { data: Record<string, unknown>[]; series: Series[]; unit?: string; height?: number; label?: string; dec?: number; area?: boolean; yMin?: number }) {
+  const { t, on, off } = useTip();
+  const W = 720, H = height, top = 20, ch = H - 60, left = 44;
+  const vals = data.flatMap(d => series.map(s => d[s.key])).filter((v): v is number => typeof v === 'number');
+  const lo = yMin ?? Math.max(0, Math.floor(Math.min(...vals, 0) * 0.9)), hi = niceMax(Math.max(1, ...vals));
+  const X = (i: number) => left + 10 + (i * (W - left - 30)) / Math.max(1, data.length - 1), Y = (v: number) => top + ch - ((v - lo) / (hi - lo || 1)) * ch;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" onMouseLeave={off}>
+      {[0, 1, 2, 3, 4].map(i => <g key={i}><rect x={left} y={top + (ch * i) / 4} width={W - left - 10} height={1} fill={C.line} /><text x={left - 6} y={top + ch - (ch * i) / 4 + 4} fontSize={11} textAnchor="end" fill={C.mute}>{nf(lo + ((hi - lo) * i) / 4, hi - lo < 10 ? 1 : 0)}</text></g>)}
+      <g className="grow-clip">{series.map((s, j) => { const pts = data.map((d, i) => (typeof d[s.key] === 'number' ? [X(i), Y(d[s.key] as number)] : null)).filter(Boolean) as number[][];
+        const p = pts.map((q, i) => `${i ? 'L' : 'M'}${q[0]},${q[1]}`).join('');
+        return <g key={s.key}>{area && j === 0 && pts.length > 1 && <path d={`${p}L${pts[pts.length - 1][0]},${top + ch}L${pts[0][0]},${top + ch}Z`} fill={s.color} opacity={0.12} />}<path d={p} fill="none" stroke={s.color} strokeWidth={j ? 2.5 : 3.2} strokeLinejoin="round" />{pts.map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={t?.i === i ? 5 : 3.2} fill="#fff" stroke={s.color} strokeWidth={2} />)}</g>; })}</g>
+      {data.map((d, i) => <g key={i}><rect x={X(i) - (W - left) / data.length / 2} y={top} width={(W - left) / data.length} height={ch} fill="transparent" onMouseEnter={() => on(i)} />{(data.length <= 13 || i % 2 === 0) && <text x={X(i)} y={top + ch + 18} textAnchor="middle" fontSize={11} fill={C.mute}>{String(d[label])}</text>}</g>)}
+      {t && <line x1={X(t.i)} x2={X(t.i)} y1={top} y2={top + ch} stroke={C.pale} strokeDasharray="3 3" />}
+      {t && data[t.i] && <TipBox W={W} x={X(t.i)} y={top + 40} title={String(data[t.i][label])} lines={series.map(s => [s.color, s.label, typeof data[t.i][s.key] === 'number' ? `${nf(data[t.i][s.key] as number, dec)}${unit}` : '—'])} />}
+    </svg>
+  );
+}

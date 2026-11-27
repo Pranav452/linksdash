@@ -31,12 +31,15 @@ export function Count({ v, dec = 0, pre = '', suf = '' }: { v?: number; dec?: nu
   const x = useCount(v);
   return <>{pre}{x.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec })}{suf}</>;
 }
-export function Tile({ label, v, dec = 0, pre = '', suf = '', delta, good, first, delay = 0, loading }: { label: string; v?: number; dec?: number; pre?: string; suf?: string; delta?: string | null; good?: boolean; first?: boolean; delay?: number; loading?: boolean }) {
+export function Tile({ label, v, dec = 0, pre = '', suf = '', delta, good, first, delay = 0, loading, sub, py, hint }: { label: string; v?: number | null; dec?: number; pre?: string; suf?: string; delta?: string | null; good?: boolean; first?: boolean; delay?: number; loading?: boolean; sub?: string; py?: string | null; hint?: string }) {
   return (
-    <Card delay={delay} className="relative !p-[22px]">
-      <div className="flex items-start justify-between gap-2"><span className="lbl">{label}</span>{delta && <Pill tone={good ? 'ok' : 'bad'}>{delta}</Pill>}</div>
-      <div className="num text-[34px] sm:text-[42px] leading-none mt-5 text-ink">{loading || v == null ? <span className="skel inline-block w-32 h-9 align-middle" /> : <Count v={v} dec={dec} pre={pre} suf={suf} />}</div>
-      <div className={`mt-4 h-[3px] w-9 ${first ? 'bg-red' : 'bg-navy'} bar-x`} style={{ animationDelay: `${delay + 200}ms` }} />
+    <Card delay={delay} className="relative !p-4 sm:!p-[18px]">
+      <div className="flex items-start justify-between gap-2"><span className="lbl" title={hint}>{label}</span>{delta && <Pill tone={good ? 'ok' : 'bad'} className="!h-[22px] !px-2 !text-[11px]">{delta}</Pill>}</div>
+      <div className="num text-[26px] sm:text-[30px] leading-none mt-3 text-ink whitespace-nowrap">{loading || v == null ? (loading ? <span className="skel inline-block w-24 h-7 align-middle" /> : '—') : <Count v={v} dec={dec} pre={pre} suf={suf} />}</div>
+      <div className="flex items-center justify-between mt-3 gap-2">
+        <div className={`h-[3px] w-8 ${first ? 'bg-red' : 'bg-navy'} bar-x`} style={{ animationDelay: `${delay + 200}ms` }} />
+        <span className="text-[11px] text-mute truncate">{sub ?? (delta ? 'vs prev. period' : '')}{py ? ` · ${py} vs PY` : ''}</span>
+      </div>
     </Card>
   );
 }

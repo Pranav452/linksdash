@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { shipments, sleep, routePoints, carrierUrl, PORTS } from '@/lib/data';
+import { shipments as all, sleep, routePoints, carrierUrl, PORTS } from '@/lib/data';
+import { session, canSee } from '@/lib/scope';
 
 const n = (s: string) => s.toUpperCase().replace(/[\s-]/g, '');
 export async function GET(req: NextRequest) {
-  const q = n(req.nextUrl.searchParams.get('q') ?? '');
+  const q = n(req.nextUrl.searchParams.get('q') ?? ''), ses = session(req);
+  const shipments = () => all().filter(s => canSee(ses, s));
   await sleep(250, 450);
   if (q.length < 4) return NextResponse.json({ error: 'Enter a container, booking or job number' }, { status: 400 });
   const s = shipments().find(x => n(x.job) === q || n(x.ref) === q || x.containers.some(c => n(c.no) === q))

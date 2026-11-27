@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
-import ShipmentsView from '@/components/ShipmentsView';
+import ShipmentFile from '@/components/ShipmentFile';
 import { TableS } from '@/components/skeletons';
 export default async function Page({ params }: { params: Promise<{ job: string }> }) {
   const { job } = await params;
-  return <Suspense fallback={<TableS />}><ShipmentsView job={decodeURIComponent(job)} /></Suspense>;
+  return <Suspense fallback={<TableS />}><ShipmentFile job={decodeURIComponent(job)} /></Suspense>;
 }

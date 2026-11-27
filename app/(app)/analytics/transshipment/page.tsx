@@ -1,48 +1,33 @@
 'use client';
-import { useStats, fmt } from '@/lib/client';
-import { Card, PageTitle, ErrorNote, Count } from '@/components/ui';
-import Sub from '../Sub';
-
-type D = { direct: number; trans: number; hubs: { code: string; name: string; n: number }[]; avgDirect: number; avgHub: number; added: number };
-
+import { useStats, fmt, pctf, signed, useGF, withGF } from '@/lib/client';
+import { Card, Tile, ErrorNote } from '@/components/ui';
+import { PageHeader, SectionTitle, BarList, Legend } from '@/components/Page';
+import { Table } from '@/components/Table';
+import { VBars } from '@/components/lazy';
+/* eslint-disable @typescript-eslint/no-explicit-any */
 export default function Trans() {
-  const { data, error } = useStats<D>('transshipment');
-  const tot = data ? data.direct + data.trans || 1 : 1, dp = data ? Math.round((100 * data.direct) / tot) : 0;
-  const hmax = data?.hubs[0]?.n || 1, dmax = data ? Math.max(data.avgDirect, data.avgHub) * 1.02 : 1;
+  const { qs } = useGF(); const { data: d, error } = useStats<any>('transshipment');
+  const tot = d ? d.direct + d.trans || 1 : 1, dp = d ? Math.round((100 * d.direct) / tot) : 0;
   return (
     <>
-      <PageTitle eyebrow="06  TRANSSHIPMENT" title="Direct, or via a hub?" sub="See where cargo waits and what it costs in days." />
-      <Sub />
+      <PageHeader title="Transshipment" sub="Direct calls vs hub transshipment, and what the stop costs in days" exportOpts={{ title: 'Transshipment', sections: ['Shipments', 'Milestones'] }} />
       {error && <ErrorNote msg={error.message} />}
-      <Card title="Direct vs transshipped · sea shipments">
-        {data ? <>
-          <div className="flex h-14 rounded-[10px] overflow-hidden text-white font-bold text-[16px] sm:text-[20px]">
-            <div className="bg-navy flex items-center px-4 sm:px-5 bar-x whitespace-nowrap" style={{ width: `${dp}%` }}>Direct&nbsp;&nbsp;<Count v={dp} />%</div>
-            <div className="bg-red flex items-center justify-end px-4 sm:px-5 flex-1 whitespace-nowrap"><Count v={100 - dp} />%&nbsp;&nbsp;<span className="hidden sm:inline">Transshipped</span></div>
-          </div>
-          <div className="flex justify-between text-[14px] text-mute mt-3"><span>{fmt(data.direct)} shipments</span><span>{fmt(data.trans)} shipments</span></div>
-        </> : <div className="skel h-20" />}
-      </Card>
-      <div className="grid lg:grid-cols-[1.7fr_1fr] gap-4 mt-4">
-        <Card title="Top transshipment hubs" delay={150}>
-          {data ? data.hubs.map((h, i) => (
-            <div key={h.code} className="grid grid-cols-[110px_1fr_56px] sm:grid-cols-[170px_1fr_64px] items-center gap-3 py-3">
-              <div><div className="font-bold text-[16px] truncate">{h.name}</div><div className="font-[family-name:var(--font-mono)] text-[12px] text-mute">{h.code}</div></div>
-              <span className="h-6"><span className="block h-full rounded-md bar-x" style={{ width: `${(h.n / hmax) * 100}%`, background: i ? '#B9C2EA' : '#D33A35', animationDelay: `${i * 90}ms` }} /></span>
-              <span className="num text-right text-[16px]"><Count v={h.n} /></span>
-            </div>)) : <div className="skel h-[300px]" />}
-        </Card>
-        <Card title="Cost of the stop" delay={250}>
-          {data ? <>
-            <div className="num text-red text-[64px] sm:text-[72px] leading-none mt-2"><Count v={data.added} dec={1} pre={data.added >= 0 ? '+' : ''} /></div>
-            <div className="text-mute text-[15px] mt-2">days added on average</div>
-            {[['Direct', data.avgDirect, '#2D3688'], ['Via hub', data.avgHub, '#D33A35']].map(([n, v, c], i) => (
-              <div key={n as string} className="mt-7">
-                <div className="flex justify-between"><span className="font-bold text-[15px]">{n}</span><span className="font-bold text-[15px]">{(v as number).toFixed(1)} d</span></div>
-                <span className="block h-3.5 rounded-full mt-2 bar-x" style={{ width: `${((v as number) / dmax) * 100}%`, background: c as string, animationDelay: `${300 + i * 150}ms` }} />
-              </div>))}
-          </> : <div className="skel h-[300px]" />}
-        </Card>
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <Tile first label="Direct sailings" v={d?.direct} loading={!d} /><Tile label="Transshipped" v={d?.trans} loading={!d} delay={60} />
+        <Tile label="Avg transit direct" v={d?.avgDirect} dec={1} suf=" d" loading={!d} delay={120} /><Tile label="Avg transit via hub" v={d?.avgHub} dec={1} suf=" d" loading={!d} delay={180} />
+        <Tile label="Days added by stop" v={d?.added} dec={1} suf=" d" loading={!d} delay={240} /><Tile label="On-time direct / T/S" v={d?.onTimeDirect} dec={1} suf="%" sub={d ? `T/S ${pctf(d.onTimeTs)}` : ''} loading={!d} delay={300} />
+      </div>
+      <Card title="Direct vs transshipped · sea shipments" className="mt-4">{d ? <>
+        <div className="flex h-14 rounded-[10px] overflow-hidden text-white font-bold text-[16px] sm:text-[19px]"><div className="bg-navy flex items-center px-4 bar-x whitespace-nowrap" style={{ width: `${dp}%` }}>Direct {dp}%</div><div className="bg-red flex items-center justify-end px-4 flex-1 whitespace-nowrap">{100 - dp}% Transshipped</div></div>
+        <div className="flex justify-between text-[13px] text-mute mt-2"><span>{fmt(d.direct)} shipments</span><span>{fmt(d.trans)} shipments</span></div></> : <div className="skel h-20" />}</Card>
+      <div className="grid xl:grid-cols-2 gap-4 mt-4">
+        <Card title="Top transshipment hubs"><BarList rows={d?.hubs.map((h: any) => ({ label: h.name, sub: `${h.code} · ${pctf(h.onTime)} on-time · ${fmt(h.transit, 1)} d`, v: h.n }))} color="#B9C2EA" /></Card>
+        <Card title="Monthly direct vs transshipped" right={<Legend items={[['Direct', '#2D3688'], ['T/S', '#D33A35']]} />}>{d ? <VBars data={d.monthly} series={[{ key: 'direct', label: 'Direct', color: '#2D3688' }, { key: 'ts', label: 'Transshipped', color: '#D33A35' }]} stacked height={280} /> : <div className="skel h-[260px]" />}</Card>
+      </div>
+      <SectionTitle>Transshipped by carrier & lane</SectionTitle>
+      <div className="grid xl:grid-cols-2 gap-4">
+        <Card title="Transshipped by carrier"><Table rows={d?.byCarrier} href={r => withGF(`/shipments?carrier=${encodeURIComponent(r.carrier as string)}&flag=ts`, qs)} cols={[{ key: 'carrier', label: 'Carrier' }, { key: 'direct', label: 'Direct', align: 'right' }, { key: 'ts', label: 'T/S', align: 'right' }, { key: 'share', label: 'T/S share', align: 'right', render: r => pctf(r.share as number) }]} /></Card>
+        <Card title="Top transshipped lanes"><Table rows={d?.lanes} href={r => withGF(`/shipments?lane=${encodeURIComponent(r.lane as string)}&flag=ts`, qs)} cols={[{ key: 'lane', label: 'Lane', mono: true }, { key: 'hubs', label: 'Hubs', mono: true }, { key: 'ts', label: 'T/S', align: 'right' }, { key: 'direct', label: 'Direct', align: 'right' }, { key: 'avgDirect', label: 'Direct d', align: 'right', render: r => fmt(r.avgDirect as number, 1) }, { key: 'avgTs', label: 'T/S d', align: 'right', render: r => fmt(r.avgTs as number, 1) }, { key: 'gap', label: 'Penalty', align: 'right', sort: r => (r.avgTs as number) - (r.avgDirect as number), render: r => (r.avgDirect != null && r.avgTs != null ? <span className="text-red font-bold">{signed((r.avgTs as number) - (r.avgDirect as number), 1, ' d')}</span> : '—') }]} /></Card>
       </div>
     </>
   );

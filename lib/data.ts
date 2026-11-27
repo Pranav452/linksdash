@@ -1,5 +1,5 @@
 // Deterministic, seeded shipment generator. Same seed -> same dataset on every boot.
-// All figures are simulated sample data.
+// Fictional companies only; deterministic per seed.
 
 export type Mode = 'Sea' | 'Air' | 'Road';
 export type Status = 'Booked' | 'In transit' | 'Customs' | 'Delivered';
@@ -13,9 +13,13 @@ export interface Shipment {
   booked: string; etd: string; atd: string | null; eta: string; ata: string | null;
   plannedDays: number; status: Status; revenue: number; cost: number;
   distanceKm: number; co2eKg: number; events: Event[]; refreshedAt: string;
+  // ERP-style enrichment (see lib/erp.ts)
+  office: string; pol: string; clientGroup: string; clientCode: string; mbl: string; hbl: string; orderNo: string;
+  pickup: string; lastDelivery: string | null; etaOriginal: string; etdOriginal: string; rolled: boolean; ataMissing: boolean; partial: boolean;
+  pieces: number; packages: number; chargeableKg: number; directVessel: boolean; shipperCity: string;
 }
 
-export const NOW = new Date('2024-12-09T08:47:00Z'); // Monday 08:47 — the "present" of the demo
+export const NOW = new Date('2024-12-09T08:47:00Z'); // Monday 08:47 — the dataset reference time
 const DAY = 86400000;
 
 function mulberry32(a: number) {
@@ -59,48 +63,58 @@ export const PORTS: Record<string, { name: string; lat: number; lon: number; reg
 };
 
 // sea chokepoints used for routing lines on the map
-// Corridor waypoints [lat, lon]. Red Sea / Suez / Med / Iberia / Biscay / Channel geometry adapted
-// from the hand-built sea corridors of the live-map prototype (geometry only, no customer data).
-const WP: Record<string, [number, number][]> = {
-  hormuz: [[25.5, 57.5]], arabian: [[15.0, 62.0], [13.5, 60]], aden: [[12.6, 52]], babel: [[12.3, 45], [12.6, 43.4]],
-  suez: [[17.5, 39.5], [23.5, 36.5], [27.5, 33.8], [29.9, 32.56], [31.3, 32.35]],
-  crete: [[32.5, 30], [33.8, 24]], sicily: [[35.2, 15], [37.3, 5]], gib: [[35.95, -5.6]],
-  finis: [[38.9, -9.9], [41.5, -10.0], [43.6, -10.2]], ushant: [[47.5, -6], [48.8, -6], [49.8, -4.5], [50.3, -2.5]], dover: [[50.4, 0.5], [51.1, 1.5]],
-  malacca: [[2.5, 101.5], [5.5, 97.5], [6.0, 94.5]], sl: [[5.6, 82.0], [5.5, 79.0]], sgs: [[1.2, 104.2]], scs: [[10.0, 112.0]], tw: [[24.0, 120.5]],
-  atl: [[36, -20], [36.5, -40], [39.5, -65]],
+// Sea corridors as [lat, lon] waypoints, written so straight segments stay on water.
+// Suez / Med / Iberia / Biscay / Channel geometry adapted from the live-map prototype corridors.
+type LL = [number, number];
+const C: Record<string, LL[]> = {
+  // port approaches (from port, heading out to the open-sea junction)
+  INNSA: [[18.9, 72.6], [17.5, 71.5]], INMUN: [[22.6, 69.4], [22.45, 68.9], [21.0, 67.5]], INMAA: [[13.0, 80.6], [10.0, 81.6]], LKCMB: [[6.9, 79.6], [5.9, 79.8]],
+  BDCGP: [[21.6, 91.5], [18.0, 89.5], [10.0, 84.5]], CNSHA: [[31.0, 122.6], [29.0, 123.3], [26.0, 120.6]], CNNGB: [[29.8, 122.4], [28.0, 122.4], [26.0, 120.6]],
+  KRPUS: [[34.6, 129.2], [32.5, 127.0], [28.5, 124.0], [26.0, 120.6]], VNSGN: [[10.3, 107.2], [8.6, 107.0], [5.5, 105.8]], THLCH: [[12.6, 100.7], [10.5, 101.4], [7.5, 103.0], [5.5, 105.0]],
+  SGSIN: [[1.2, 103.9]], MYTPP: [[1.3, 103.5]], MYPKG: [[2.9, 101.2], [2.6, 101.5], [1.9, 102.2], [1.55, 102.9], [1.2, 103.45]], AEJEA: [[25.4, 55.0], [25.9, 55.6], [26.5, 56.25], [26.55, 56.6], [26.0, 57.0], [25.0, 57.6], [23.4, 59.6], [22.5, 60.6]],
+  // destination approaches (open sea → port)
+  NLRTM: [[51.3, 2.3], [51.8, 3.4], [51.98, 3.9]], DEHAM: [[51.3, 2.3], [52.6, 3.6], [53.6, 6.5], [54.0, 7.8], [53.85, 8.7]], BEANR: [[51.4, 3.2], [51.45, 3.9]],
+  GBFXT: [[51.4, 1.75], [51.9, 1.6]], FRLEH: [[49.9, -0.5], [49.55, 0.0]], ESVLC: [[38.0, 0.8], [39.3, -0.1]], USNYC: [[40.3, -73.6]],
+  // trunk legs
+  scs_n: [[23.0, 119.0], [18.0, 115.5], [12.0, 110.8]], scs_s: [[8.0, 108.8], [4.0, 106.0], [1.6, 104.7]], sgs: [[1.2, 104.0], [1.25, 103.6]],
+  malacca: [[1.9, 102.2], [2.9, 100.9], [4.8, 99.0], [6.2, 97.0], [6.3, 94.5]], dondra: [[5.6, 82.5], [5.5, 80.6], [6.0, 78.5]],
+  indiaW: [[8.0, 76.0], [12.0, 73.8], [15.0, 72.4]], arabian: [[13.2, 63.0]], aden: [[13.6, 55.2], [12.9, 51.0], [12.3, 45.0], [12.6, 43.4]],
+  redsea: [[13.2, 42.9], [17.5, 39.8], [23.5, 36.6], [27.4, 34.1], [28.2, 33.3], [29.0, 32.75], [29.9, 32.57], [30.6, 32.33], [31.3, 32.33]],
+  med: [[32.5, 30.0], [33.9, 24.0], [35.3, 15.0], [37.4, 8.5], [37.0, 2.0], [36.0, -2.5], [35.95, -5.6]],
+  iberia: [[36.0, -7.2], [36.8, -9.3], [38.9, -9.9], [41.5, -10.0], [43.6, -10.2]], biscay: [[47.5, -6.0], [48.8, -6.0], [49.8, -4.5], [50.3, -2.5], [50.4, 0.5], [51.0, 1.5]],
+  atlantic: [[36.0, -20.0], [36.5, -40.0], [39.5, -65.0]],
 };
-
-function seaPath(o: string, h: string | null, d: string): [number, number][] {
-  const P = (c: string): [number, number] => [PORTS[c].lat, PORTS[c].lon];
-  const legs: [number, number][] = [];
-  const toEurope = (from: string): string[] => {
-    const r = PORTS[from].region; const w: string[] = [];
-    if (r === 'CN') w.push('tw', 'scs', 'sgs', 'malacca', 'sl', 'arabian', 'aden', 'babel', 'suez');
-    else if (r === 'SEA') w.push('scs', 'sgs', 'malacca', 'sl', 'arabian', 'aden', 'babel', 'suez');
-    else if (r === 'INE') w.push('sl', 'arabian', 'aden', 'babel', 'suez');
-    else if (r === 'ME') w.push('hormuz', 'arabian', 'aden', 'babel', 'suez');
-    else w.push('arabian', 'aden', 'babel', 'suez');
-    return w;
-  };
-  const tail = (dst: string): string[] => {
-    const r = PORTS[dst].region;
-    if (r === 'MED') return ['crete', 'sicily'];
-    if (r === 'US') return ['crete', 'sicily', 'gib', 'atl'];
-    return ['crete', 'sicily', 'gib', 'finis', 'ushant', 'dover'];
-  };
-  const add = (pts: string[]) => pts.forEach(p => legs.push(...WP[p]));
-  legs.push(P(o));
-  if (h) {
-    // origin -> hub (short feeder), hub -> destination
-    const hr = PORTS[h].region;
-    if (hr === 'SEA' && PORTS[o].region === 'CN') add(['tw', 'scs']);
-    if (hr === 'SEA' && PORTS[o].region === 'INE') add(['sl']);
-    if (hr === 'ME') add(['arabian']);
-    legs.push(P(h));
-    add(toEurope(h).filter(w => !(hr === 'SEA' && ['tw', 'scs'].includes(w)) && !(hr === 'INE' && w === 'sl')));
-  } else add(toEurope(o));
-  add(tail(d)); legs.push(P(d));
-  return legs;
+const rev = (l: LL[]) => [...l].reverse();
+/** origin → Bab-el-Mandeb approach (Arabian Sea) */
+function outbound(o: string): LL[] {
+  const r = PORTS[o].region;
+  if (o === 'INNSA' || o === 'INMUN') return C[o];
+  if (o === 'AEJEA') return [...C.AEJEA];
+  if (o === 'LKCMB') return [[6.9, 79.6], [7.2, 77.8], ...C.indiaW.slice(0, 1)];
+  if (o === 'INMAA' || o === 'BDCGP') return [...C[o], ...C.dondra, ...C.indiaW.slice(0, 1)];
+  const toSgp = r === 'CN' ? [...C[o], ...C.scs_n, ...C.scs_s] : [...C[o], ...C.scs_s.slice(-1)];
+  return [...toSgp, ...C.sgs, ...C.malacca, ...C.dondra, ...C.indiaW.slice(0, 1)];
+}
+function trunkToEurope(dest: string): LL[] {
+  const base = [...C.arabian, ...C.aden, ...C.redsea, ...C.med];
+  if (PORTS[dest].region === 'MED') return [...base.slice(0, -3), ...C[dest]];
+  if (dest === 'USNYC') return [...base, ...C.atlantic, ...C.USNYC];
+  return [...base, ...C.iberia, ...C.biscay, ...C[dest]];
+}
+function seaPath(o: string, h: string | null, d: string): LL[] {
+  const P = (c: string): LL => [PORTS[c].lat, PORTS[c].lon];
+  if (!h) return [P(o), ...outbound(o), ...trunkToEurope(d), P(d)];
+  // via a hub: origin → hub (feeder), then hub → destination (mother vessel)
+  let feeder: LL[];
+  const r0 = PORTS[o].region, toMalacca = (x: string) => [...C[x], ...(PORTS[x].region === 'CN' ? [...C.scs_n, ...C.scs_s] : C.scs_s.slice(-1)), ...C.sgs, ...C.malacca];
+  if (h === 'LKCMB') feeder = r0 === 'IN' ? [...C[o], ...rev(C.indiaW), ...rev(C.dondra).slice(0, 1), ...rev(C.LKCMB)] : r0 === 'INE' ? [...C[o], [7.0, 82.4] as LL, [5.7, 81.2] as LL, ...rev(C.LKCMB)] : [...toMalacca(o), C.dondra[0], ...rev(C.LKCMB)];
+  else if (h === 'AEJEA') feeder = [...(PORTS[o].region === 'IN' ? C[o] : [...outbound(o)]), ...rev(C.AEJEA)];
+  else { // Singapore / Malaysian hubs
+    const r = r0, east = r === 'CN' ? [...C[o], ...C.scs_n, ...C.scs_s] : r === 'SEA' ? [...C[o], ...C.scs_s.slice(-1)] : r === 'INE' ? [...C[o], ...rev(C.malacca)] : [...C[o], ...rev(C.indiaW), ...rev(C.dondra), ...rev(C.malacca)];
+    feeder = [...east, ...(h !== 'SGSIN' && r !== 'IN' && r !== 'INE' ? C.sgs : []), ...(h === 'MYPKG' && r !== 'IN' && r !== 'INE' ? rev(C.MYPKG).slice(0, -1) : h === 'MYPKG' ? [] : rev(C[h]))];
+  }
+  const fromHub = h === 'LKCMB' ? [[6.9, 79.6] as LL, [7.2, 77.8] as LL, ...C.indiaW.slice(0, 1)] : h === 'AEJEA' ? [...C.AEJEA] : h === 'MYPKG' ? [[2.9, 101.2] as LL, ...C.malacca.slice(2), ...C.dondra, ...C.indiaW.slice(0, 1)] : [...C[h], ...C.sgs.slice(1), ...C.malacca, ...C.dondra, ...C.indiaW.slice(0, 1)];
+  return [P(o), ...feeder, P(h), ...fromHub, ...trunkToEurope(d), P(d)];
 }
 
 function hav(a: [number, number], b: [number, number]) {
@@ -125,17 +139,14 @@ export function checkDigit(s10: string) {
 const fmtCtr = (owner: string, serial: number) => { const s = String(serial).padStart(6, '0'); return `${owner} ${s} ${checkDigit(owner + s)}`; };
 
 // ---------- master data ----------
-const CLIENTS = [
-  { name: 'Apex Textiles', shipper: 'Apex Textiles Pvt Ltd', margin: 0.242, w: 18, origins: ['INNSA', 'INMUN', 'BDCGP', 'BOM'] },
-  { name: 'Nordhaven Retail', shipper: 'Nordhaven Sourcing HK', margin: 0.217, w: 16, origins: ['VNSGN', 'CNNGB', 'CNSHA', 'INNSA'] },
-  { name: 'Kestrel Foods', shipper: 'Kestrel Foods Asia', margin: 0.189, w: 15, origins: ['THLCH', 'CNSHA', 'VNSGN', 'INMUN'] },
-  { name: 'Orbis Auto', shipper: 'Orbis Components Ltd', margin: 0.153, w: 14, origins: ['KRPUS', 'CNNGB', 'BOM', 'DEL', 'PVG'] },
-  { name: 'Lumen Home', shipper: 'Lumen Home Mfg', margin: 0.128, w: 12, origins: ['INMAA', 'LKCMB', 'INMUN', 'CNSHA'] },
-  { name: 'Halden Pharma', shipper: 'Halden Pharma India', margin: 0.205, w: 8, origins: ['BOM', 'DEL', 'INNSA'] },
-  { name: 'Sierra Electronics', shipper: 'Sierra Electronics Co', margin: 0.171, w: 9, origins: ['CNSHA', 'KRPUS', 'PVG', 'VNSGN'] },
-  { name: 'Baltic Timber', shipper: 'Baltic Timber Group', margin: 0.14, w: 6, origins: ['DEDUS', 'PLWAW'] },
-];
-const CONSIGNEES = ['Nordhaven Retail BV', 'Kestrel Foods GmbH', 'Orbis Auto Europe NV', 'Lumen Home Ltd', 'Apex Europe BV', 'Halden Pharma GmbH', 'Sierra EU Distribution', 'Baltic Timber Sp. z o.o.'];
+const SHIPPERS: Record<string, string[]> = {
+  IN: ['Shree Ganesh Exports', 'Vardhman Textiles Mills', 'Rajlakshmi Overseas', 'Indo Craft Exports', 'Sunrise Agro Foods'],
+  INE: ['Coromandel Garments', 'Lanka Apparel Holdings', 'Bengal Knitwear Ltd', 'Southern Granites Pvt Ltd'],
+  CN: ['Ningbo Hengda Trading', 'Shanghai Rongsheng Imp & Exp', 'Busan Precision Co', 'Zhejiang Meilan Industrial'],
+  SEA: ['Saigon Furniture JSC', 'Thai Union Packers', 'Mekong Outdoor Co', 'Siam Coffee Export'],
+  EU: ['Duisburg Holzwerk GmbH', 'Mazovia Timber SA'],
+};
+import { CLIENTS } from './clients';
 const SEA_DEST = ['NLRTM', 'NLRTM', 'NLRTM', 'DEHAM', 'DEHAM', 'BEANR', 'GBFXT', 'ESVLC', 'FRLEH', 'USNYC'];
 const AIR_DEST = ['FRA', 'LHR', 'AMS', 'CDG'];
 const ROAD_DEST = ['NLRTM', 'FRPAR', 'ITMIL', 'DEHAM'];
@@ -259,18 +270,19 @@ function build(): Shipment[] {
     if (status === 'Booked' || status === 'In transit') ev.forEach(e => { if (e.label.startsWith('Arrival')) e.done = false; });
 
     out.push({
-      job, client: cl.name, shipper: cl.shipper, consignee: CONSIGNEES[Math.floor(r() * CONSIGNEES.length)], mode, load, origin, dest, hub,
+      ...({} as Pick<Shipment, 'office' | 'pol' | 'clientGroup' | 'clientCode' | 'mbl' | 'hbl' | 'orderNo' | 'pickup' | 'lastDelivery' | 'etaOriginal' | 'etdOriginal' | 'rolled' | 'ataMissing' | 'partial' | 'pieces' | 'packages' | 'chargeableKg' | 'directVessel' | 'shipperCity'>),
+      job, client: cl.name, shipper: (SHIPPERS[PORTS[origin].region] ?? SHIPPERS.IN)[Math.floor(r() * (SHIPPERS[PORTS[origin].region] ?? SHIPPERS.IN).length)], consignee: cl.name, mode, load, origin, dest, hub,
       carrier, vessel, voyage, ref, containers, teu, weightKg, volumeCbm, incoterm: INCOTERMS[Math.floor(r() * INCOTERMS.length)],
       booked: iso(booked), etd: iso(etd), atd, eta: iso(etaT), ata, plannedDays, status, revenue, cost, distanceKm, co2eKg, events: ev,
       refreshedAt: iso(now - (1 + Math.floor(r() * 5)) * 3600000),
     });
   }
   // the hero shipment from the film
-  const hero = out.find(s => s.mode === 'Sea' && s.status === 'In transit' && s.client === 'Apex Textiles')!;
+  const hero = out.find(s => s.mode === 'Sea' && s.status === 'In transit' && s.client === 'Apex Textiles Ltd')!;
   const etd = Date.UTC(2024, 10, 28, 8), d = 20, eta = Date.UTC(2024, 11, 18, 8), atdT = etd;
   const c1 = fmtCtr('MSKU', 448210), c2 = fmtCtr('MSKU', 451187);
   Object.assign(hero, {
-    job: 'LNK-24-08812', consignee: 'Nordhaven Retail BV', origin: 'INNSA', dest: 'NLRTM', hub: 'LKCMB', carrier: 'Maersk', vessel: 'Alba Star', voyage: '214W',
+    job: 'LNK-24-08812', shipper: 'Vardhman Textiles Mills', origin: 'INNSA', dest: 'NLRTM', hub: 'LKCMB', carrier: 'Maersk', vessel: 'Alba Star', voyage: '214W',
     containers: [{ no: c1, type: "40' HC", weightKg: 9360 }, { no: c2, type: "40' HC", weightKg: 9060 }], teu: 4, weightKg: 18420, volumeCbm: 64.0, incoterm: 'FOB',
     booked: iso(Date.UTC(2024, 10, 22, 9)), etd: iso(etd), atd: iso(atdT), eta: iso(eta), ata: null, plannedDays: d, status: 'In transit', ref: c1,
     refreshedAt: iso(NOW.getTime() - 6 * 3600000),
@@ -286,7 +298,8 @@ function build(): Shipment[] {
 }
 
 let CACHE: Shipment[] | null = null;
-export function shipments() { return (CACHE ??= build()); }
+export function shipments() { return (CACHE ??= enrich(build())); }
+import { enrich } from './erp';
 export const carrierUrl = (s: Shipment) => {
   const c = CARRIERS_SEA.find(c => c.name === s.carrier);
   if (c) return c.url + encodeURIComponent(s.ref.replace(/\s/g, ''));
