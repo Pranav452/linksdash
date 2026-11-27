@@ -1,6 +1,6 @@
 'use client';
 // SVG chart kit — loaded with next/dynamic so it stays out of the initial bundle.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 const C = { navy: '#2D3688', red: '#D33A35', pale: '#B9C2EA', peri: '#6C7BD0', mist: '#E9ECF7', line: '#E3E7F1', ink: '#161C46', mute: '#7A84A8', ok: '#2E8B6E' };
 const nf = (v: number, d = 0) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -133,57 +133,73 @@ export function Ring({ pct }: { pct: number }) {
   );
 }
 
-// ---------- dotted route map ----------
-const LAND: [number, number, number, number][] = [
-  [50, 10, 9, 17], [42, -4, 5, 6], [43, 12.5, 4, 3], [62, 18, 7, 11], [54, -2.5, 4, 2.6], [53, 28, 8, 14],
-  [8, 20, 20, 20], [24, 12, 8, 24], [-16, 26, 14, 11], [5, 38, 8, 8],
-  [23, 46, 8, 9], [33, 47, 5, 10], [38, 35, 3, 8], [48, 90, 14, 45], [35, 105, 11, 17], [30, 82, 5, 14],
-  [21, 78, 8, 7], [12, 78, 5, 3.6], [7.8, 80.7, 1.4, 1], [23, 90, 3, 3], [17, 100, 6, 5], [12, 106, 4, 3], [4, 102, 3, 2.5], [0.5, 113, 4, 5.5], [-1, 102, 4, 3.5], [-7.4, 110, 1.3, 6],
-  [27, 114, 6, 6], [36, 127.5, 2.5, 1.8], [36, 138, 3.5, 4], [45, -95, 14, 28], [60, -110, 10, 30], [32, -100, 6, 14], [40, -78, 5, 6],
-  [-10, -60, 18, 14], [-34, -64, 9, 6], [-25, 133, 10, 15],
-];
-const WATER: [number, number, number, number][] = [[36.5, 18, 3.2, 14], [34, 30, 2, 5], [20, 38.5, 9, 1.6], [13, 44, 1.2, 4], [26.5, 52, 2.3, 4], [14, 88, 6, 4], [15, 64, 7, 9], [43, 34.5, 2, 6], [54.5, 4, 2.5, 4], [56, 18, 3, 3], [44, -8, 4, 5], [10, 112, 6, 4], [22, 118, 2.5, 3], [5, 96, 2.5, 2], [25, -90, 5, 8]];
-const field = (lat: number, lon: number) => {
-  let v = 0; for (const [a, b, ra, rb] of LAND) v += Math.exp(-(((lat - a) / ra) ** 2 + ((lon - b) / rb) ** 2));
-  for (const [a, b, ra, rb] of WATER) v -= 1.6 * Math.exp(-(((lat - a) / ra) ** 2 + ((lon - b) / rb) ** 2));
-  return v;
-};
+// ---------- route map on a Natural Earth basemap ----------
+type Poly = number[][][];
+let LAND: Promise<Poly[]> | null = null;
+const loadLand = () => (LAND ??= fetch('/geo/land-50m.json').then(r => r.json()).then(j => j.features.flatMap((f: { geometry: { type: string; coordinates: Poly | Poly[] } }) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates as Poly] : (f.geometry.coordinates as Poly[])))));
+const PORT_NAMES: Record<string, string> = { INNSA: 'Nhava Sheva', INMUN: 'Mundra', INMAA: 'Chennai', LKCMB: 'Colombo', BDCGP: 'Chittagong', CNSHA: 'Shanghai', CNNGB: 'Ningbo', KRPUS: 'Busan', VNSGN: 'Ho Chi Minh', THLCH: 'Laem Chabang', SGSIN: 'Singapore', MYPKG: 'Port Klang', MYTPP: 'Tg Pelepas', AEJEA: 'Jebel Ali', NLRTM: 'Rotterdam', DEHAM: 'Hamburg', BEANR: 'Antwerp', GBFXT: 'Felixstowe', ESVLC: 'Valencia', FRLEH: 'Le Havre', USNYC: 'New York', BOM: 'Mumbai', DEL: 'Delhi', PVG: 'Shanghai', FRA: 'Frankfurt', LHR: 'London', AMS: 'Amsterdam', CDG: 'Paris', DEDUS: 'Duisburg', FRPAR: 'Paris', PLWAW: 'Warsaw', ITMIL: 'Milan' };
 
 export function RouteMap({ route, progress, labels }: { route: [number, number][]; progress: number; labels: { code: string; at: [number, number]; hub?: boolean }[] }) {
-  const { vb, dots, step, pts, len, cum } = useMemo(() => {
-    const lats = route.map(p => p[0]), lons = route.map(p => p[1]);
-    let x0 = Math.min(...lons), x1 = Math.max(...lons), y0 = -Math.max(...lats), y1 = -Math.min(...lats);
-    const pad = Math.max(6, (x1 - x0) * 0.1); x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
-    const aspect = 780 / 380; let w = x1 - x0, h = y1 - y0;
+  const [land, setLand] = useState<Poly[] | null>(null);
+  const [view, setView] = useState({ z: 1, cx: 0, cy: 0 });
+  const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null), svgRef = useRef<SVGSVGElement>(null);
+  useEffect(() => { let on = true; loadLand().then(l => on && setLand(l)).catch(() => {}); return () => { on = false; }; }, []);
+  const { box, pts, cum, len } = useMemo(() => {
+    // equirectangular with cos(lat) correction so shapes look right at mid latitudes
+    const lats = route.map(p => p[0]), mid = (Math.max(...lats) + Math.min(...lats)) / 2, k = Math.cos((mid * Math.PI) / 180);
+    const pts = route.map(([la, lo]) => [lo * k, -la] as [number, number]);
+    let x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
+    const pad = Math.max(3, (x1 - x0) * 0.08, (y1 - y0) * 0.12); x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
+    const aspect = 780 / 400; let w = x1 - x0, h = y1 - y0;
     if (w / h < aspect) { const nw = h * aspect; x0 -= (nw - w) / 2; w = nw; } else { const nh = w / aspect; y0 -= (nh - h) / 2; h = nh; }
-    const step = w / 72, dots: [number, number, boolean][] = [];
-    for (let y = y0 + step / 2; y < y0 + h; y += step) for (let x = x0 + step / 2; x < x0 + w; x += step) { const f = field(-y, x); if (f > 0.5) dots.push([x, y, f > 0.95]); }
-    const pts = route.map(([la, lo]) => [lo, -la] as [number, number]);
     const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    return { vb: [x0, y0, w, h], dots, step, pts, len: cum[cum.length - 1], cum };
+    return { box: { x0, y0, w, h, k }, pts, cum, len: cum[cum.length - 1] };
   }, [route]);
-  const at = (q: number): [number, number] => { const d = q * len; for (let i = 1; i < pts.length; i++) if (d <= cum[i]) { const k = (d - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k]; } return pts[pts.length - 1]; };
-  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join('');
-  const s = step, ship = at(Math.max(0, Math.min(1, progress)));
-  // done portion as a separate path up to ship
-  const donePts: [number, number][] = []; const dd = progress * len;
-  for (let i = 0; i < pts.length; i++) { if (cum[i] <= dd) donePts.push(pts[i]); else break; } donePts.push(ship);
+  const w = box.w / view.z, h = box.h / view.z, vx = box.x0 + (box.w - w) / 2 + view.cx, vy = box.y0 + (box.h - h) / 2 + view.cy;
+  const landPath = useMemo(() => {
+    if (!land) return '';
+    const bx0 = box.x0 / box.k - 10, bx1 = (box.x0 + box.w) / box.k + 10, by0 = -(box.y0 + box.h) - 10, by1 = -box.y0 + 10;
+    let d = '';
+    for (const poly of land) { const ring = poly[0]; let minx = 999, maxx = -999, miny = 999, maxy = -999; for (const [x, y] of ring) { if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y; }
+      if (maxx < bx0 || minx > bx1 || maxy < by0 || miny > by1) continue;
+      for (const r of poly) d += 'M' + r.map(([x, y]) => `${(x * box.k).toFixed(2)},${(-y).toFixed(2)}`).join('L') + 'Z'; }
+    return d;
+  }, [land, box]);
+  const at = (q: number): [number, number] => { const d = q * len; for (let i = 1; i < pts.length; i++) if (d <= cum[i]) { const t = (d - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]; } return pts[pts.length - 1]; };
+  const p = Math.max(0, Math.min(1, progress)), ship = at(p), dd = p * len;
+  const done: [number, number][] = []; for (let i = 0; i < pts.length && cum[i] <= dd; i++) done.push(pts[i]); done.push(ship);
+  const rest: [number, number][] = [ship, ...pts.filter((_, i) => cum[i] > dd)];
+  const line = (l: [number, number][]) => l.map((q, i) => `${i ? 'L' : 'M'}${q[0].toFixed(3)},${q[1].toFixed(3)}`).join('');
+  const u = w / 780; // 1 screen px in map units
+  const onDown = (e: React.PointerEvent) => { (e.target as Element).setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy }; };
+  const onMove = (e: React.PointerEvent) => { if (!drag.current || !svgRef.current) return; const s = w / svgRef.current.clientWidth; setView(v => ({ ...v, cx: drag.current!.cx - (e.clientX - drag.current!.x) * s, cy: drag.current!.cy - (e.clientY - drag.current!.y) * s })); };
+  const zoom = (f: number) => setView(v => ({ ...v, z: Math.max(1, Math.min(8, v.z * f)) }));
+  const btn = 'w-8 h-8 rounded-lg bg-white border border-line text-navy font-bold shadow-sm hover:bg-mist';
   return (
-    <svg viewBox={vb.join(' ')} className="w-full h-auto" role="img" aria-label="Route map">
-      {dots.map(([x, y, hi], i) => <circle key={i} cx={x} cy={y} r={s * 0.24} fill={hi ? '#C5CCE8' : '#D7DCEF'} />)}
-      <path d={d} fill="none" stroke={C.peri} strokeWidth={s * 0.28} strokeDasharray={`${s * 0.28} ${s * 0.65}`} strokeLinecap="round" strokeLinejoin="round" />
-      {progress > 0 && <path d={donePts.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join('')} fill="none" stroke={C.navy} strokeWidth={s * 0.38} strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray="1 1" className="draw" style={{ ['--len' as string]: '1',  }} />}
-      {labels.map((l, i) => { const x = l.at[1], y = -l.at[0], right = i < labels.length - 1; const fs = s * 1.05, bw = fs * 4.4, bh = fs * 1.75;
-        return <g key={l.code + i} className="pop" style={{ animationDelay: `${300 + i * 250}ms` }}>
-          <circle cx={x} cy={y} r={s * 0.62} fill="#fff" stroke={l.hub ? C.red : C.navy} strokeWidth={s * 0.24} />
-          <rect x={right ? x + s * 1.1 : x - s * 1.1 - bw} y={y - bh / 2} width={bw} height={bh} rx={bh * 0.25} fill={C.ink} />
-          <text x={right ? x + s * 1.1 + bw / 2 : x - s * 1.1 - bw / 2} y={y + fs * 0.36} textAnchor="middle" fontSize={fs} fontFamily="Consolas, monospace" fill="#fff">{l.code}</text>
-        </g>; })}
-      {progress > 0 && progress < 1 && <g>
-        <circle cx={ship[0]} cy={ship[1]} r={s * 0.7} fill="rgba(211,58,53,.35)"><animate attributeName="r" from={s * 0.7} to={s * 2.6} dur="1.6s" repeatCount="indefinite" /><animate attributeName="opacity" from="1" to="0" dur="1.6s" repeatCount="indefinite" /></circle>
-        <circle cx={ship[0]} cy={ship[1]} r={s * 0.7} fill={C.red} stroke="#fff" strokeWidth={s * 0.24} />
-      </g>}
-    </svg>
+    <div className="relative">
+      <svg ref={svgRef} viewBox={`${vx} ${vy} ${w} ${h}`} className="w-full h-auto rounded-[10px] touch-none cursor-grab active:cursor-grabbing select-none" role="img" aria-label="Route map"
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => { drag.current = null; }} onPointerLeave={() => { drag.current = null; }} onWheel={e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(e.deltaY < 0 ? 1.25 : 0.8); } }}>
+        <rect x={vx - w} y={vy - h} width={w * 3} height={h * 3} fill="#E8ECF6" />
+        {landPath ? <path d={landPath} fill="#FFFFFF" stroke="#B9C2EA" strokeWidth={u * 1} fillRule="evenodd" /> : <text x={vx + w / 2} y={vy + h / 2} textAnchor="middle" fontSize={u * 13} fill="#7A84A8">Loading map…</text>}
+        <path d={line(pts)} fill="none" stroke="#fff" strokeWidth={u * 9} strokeLinecap="round" strokeLinejoin="round" />
+        <path d={line(rest)} fill="none" stroke="#2D3688" strokeWidth={u * 3.5} strokeDasharray={`${u * 7} ${u * 6}`} strokeLinecap="round" strokeLinejoin="round" opacity={0.75} />
+        {p > 0 && <path d={line(done)} fill="none" stroke="#2D3688" strokeWidth={u * 5} strokeLinecap="round" strokeLinejoin="round" />}
+        {labels.map((l, i) => { const x = l.at[1] * box.k, y = -l.at[0], name = PORT_NAMES[l.code] ?? l.code, right = i === 0 || l.hub; const tw = (name.length + l.code.length + 2) * 7 * u + 16 * u;
+          return <g key={l.code + i}>
+            <circle cx={x} cy={y} r={u * 7} fill="#fff" stroke={l.hub ? '#D33A35' : '#2D3688'} strokeWidth={u * 3.5} />
+            <g transform={`translate(${right ? x + u * 12 : x - u * 12 - tw},${y - u * 12})`}><rect width={tw} height={u * 24} rx={u * 6} fill="#161C46" /><text x={u * 8} y={u * 16.5} fontSize={u * 12} fill="#fff" fontWeight={700}>{name}<tspan fill="#B9C2EA" fontWeight={400} fontFamily="Consolas, monospace"> {l.code}</tspan></text></g>
+          </g>; })}
+        {p > 0 && p < 1 && <g>
+          <circle cx={ship[0]} cy={ship[1]} r={u * 10} fill="rgba(211,58,53,.3)"><animate attributeName="r" from={u * 10} to={u * 26} dur="1.8s" repeatCount="indefinite" /><animate attributeName="opacity" from="1" to="0" dur="1.8s" repeatCount="indefinite" /></circle>
+          <circle cx={ship[0]} cy={ship[1]} r={u * 9} fill="#D33A35" stroke="#fff" strokeWidth={u * 3} />
+        </g>}
+      </svg>
+      <div className="absolute right-2 bottom-2 flex flex-col gap-1.5">
+        <button className={btn} aria-label="Zoom in" onClick={() => zoom(1.4)}>+</button><button className={btn} aria-label="Zoom out" onClick={() => zoom(1 / 1.4)}>−</button>
+        <button className={`${btn} text-[11px]`} aria-label="Fit route" onClick={() => setView({ z: 1, cx: 0, cy: 0 })}>⤢</button>
+      </div>
+      <div className="absolute left-2 bottom-2 bg-white/90 rounded-md px-2 py-1 text-[11px] text-mute flex gap-3"><span className="inline-flex items-center gap-1"><span className="w-4 h-1 bg-navy rounded" />sailed</span><span className="inline-flex items-center gap-1"><span className="w-4 border-t-2 border-dashed border-navy" />remaining</span><span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-red" />vessel</span></div>
+    </div>
   );
 }
 

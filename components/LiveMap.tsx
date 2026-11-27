@@ -17,11 +17,14 @@ const RED = '#D33A35', NAVY = '#2D3688', PALE = '#B9C2EA';
 const STYLE: StyleSpecification = {
   version: 8,
   sources: {
-    sat: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 18, attribution: 'Esri, Maxar, Earthstar Geographics' },
+    land: { type: 'geojson', data: '/geo/land-50m.json', attribution: 'Natural Earth' },
+    borders: { type: 'geojson', data: '/geo/borders-50m.json' },
   },
   layers: [
-    { id: 'bg', type: 'background', paint: { 'background-color': '#0F1542' } },
-    { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': -0.35, 'raster-brightness-max': 0.82, 'raster-contrast': 0.05 } },
+    { id: 'sea', type: 'background', paint: { 'background-color': '#E8ECF6' } },
+    { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': '#FFFFFF' } },
+    { id: 'coast', type: 'line', source: 'land', paint: { 'line-color': '#B9C2EA', 'line-width': 0.9 } },
+    { id: 'borders', type: 'line', source: 'borders', paint: { 'line-color': '#D3D8EA', 'line-width': 0.7, 'line-dasharray': [2, 2] } },
   ],
 };
 
@@ -83,7 +86,7 @@ export default function LiveMap({ fleet, focus, onSelect, compact = false, inter
   const flyFocus = () => {
     const m = map.current, f = focusRef.current; if (!m || !f || f.route.length < 2) return;
     const b = f.route.reduce((a, c) => a.extend(c), new LngLatBounds(f.route[0], f.route[0]));
-    safeFit(m, b, { padding: { top: 80, bottom: 80, left: 60, right: 60 }, maxZoom: 6, pitch: 35, bearing: -10, duration: 2000 });
+    safeFit(m, b, { padding: { top: 60, bottom: 60, left: 50, right: (m.getContainer().clientWidth > 900 ? 420 : 50) }, maxZoom: 6, pitch: 20, bearing: 0, duration: 2000 });
   };
 
   const applyFocus = (fly: boolean) => {
@@ -114,17 +117,17 @@ export default function LiveMap({ fleet, focus, onSelect, compact = false, inter
     m.on('load', () => {
       ready.current = true;
       try { m.setProjection({ type: 'globe' }); } catch { /* flat fallback */ }
-      try { m.setSky({ 'sky-color': '#0C1238', 'horizon-color': '#1D2665', 'fog-color': '#1D2665', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'atmosphere-blend': 0.8 }); } catch { /* optional */ }
+      try { m.setSky({ 'sky-color': '#F3F5FA', 'horizon-color': '#E8ECF6', 'fog-color': '#F3F5FA', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'atmosphere-blend': 0.8 }); } catch { /* optional */ }
       m.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       m.addSource('done', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      m.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0F1542', 'line-opacity': 0.7, 'line-blur': 1.2, 'line-width': 8 } });
-      m.addLayer({ id: 'route-dots', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 4.4, 'line-dasharray': [0.4, 1.9] } });
-      m.addLayer({ id: 'route-done', type: 'line', source: 'done', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': RED, 'line-width': 3.5 } });
+      m.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#FFFFFF', 'line-width': 9 } });
+      m.addLayer({ id: 'route-dots', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': NAVY, 'line-width': 3.5, 'line-dasharray': [1.6, 1.4], 'line-opacity': 0.8 } });
+      m.addLayer({ id: 'route-done', type: 'line', source: 'done', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': NAVY, 'line-width': 5 } });
       m.addSource('fleet', { type: 'geojson', data: fleetGeo() });
       m.addLayer({ id: 'fleet-glow', type: 'circle', source: 'fleet', filter: ['==', ['get', 'mode'], 'Sea'], paint: { 'circle-color': RED, 'circle-opacity': 0.22, 'circle-blur': 0.9, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 8, 4, 13, 8, 20] } });
       m.addLayer({ id: 'fleet', type: 'circle', source: 'fleet', paint: {
-        'circle-color': ['match', ['get', 'mode'], 'Sea', RED, 'Air', PALE, '#7A84A8'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.2, 'circle-opacity': 0.95,
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 3.2, 4, 5, 8, 7] } });
+        'circle-color': ['match', ['get', 'mode'], 'Sea', RED, 'Air', NAVY, '#6C7BD0'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2, 'circle-opacity': 0.95,
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 5, 4, 6.5, 8, 8] } });
       if (interactive) {
         m.on('mousemove', 'fleet', () => { m.getCanvas().style.cursor = 'pointer'; });
         m.on('mouseleave', 'fleet', () => { m.getCanvas().style.cursor = ''; });
@@ -159,7 +162,7 @@ export default function LiveMap({ fleet, focus, onSelect, compact = false, inter
   const fleetNow = new Date(Date.parse('2024-12-09T08:47:00Z') + clock);
   const btn = 'w-[34px] h-[34px] rounded-[10px] bg-white/95 border border-line text-navy grid place-items-center hover:bg-mist shadow-[0_2px_8px_rgba(15,21,66,.25)]';
   return (
-    <div className="absolute inset-0 bg-deep">
+    <div className="absolute inset-0 bg-[#E8ECF6] overflow-hidden">
       <div ref={box} className="absolute inset-0 h-full w-full" style={{ position: "absolute" }} />
       {failed && <div className="absolute inset-0 grid place-items-center text-pale text-sm p-6 text-center">The 3D map needs WebGL, which this browser has disabled. The shipment list still works.</div>}
       {!compact && <>
@@ -168,7 +171,7 @@ export default function LiveMap({ fleet, focus, onSelect, compact = false, inter
           <div className="font-[family-name:var(--font-mono)] text-mute mt-0.5">{fleetNow.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} UTC</div>
         </div>
         <div className="absolute bottom-6 left-3 z-[5] bg-white/95 rounded-[10px] border border-line px-3 py-2 text-[12px] space-y-1 shadow-[0_2px_8px_rgba(15,21,66,.25)]">
-          {[['At sea', RED, 'Sea'], ['In the air', PALE, 'Air'], ['On the road', '#7A84A8', 'Road']].map(([l, c, k]) => (
+          {[['At sea', RED, 'Sea'], ['In the air', NAVY, 'Air'], ['On the road', '#6C7BD0', 'Road']].map(([l, c, k]) => (
             <div key={k} className="flex items-center gap-2 min-w-[130px]"><span className="w-2.5 h-2.5 rounded-full border border-white" style={{ background: c }} /><span className="lbl !text-[11px]">{l}</span><span className="ml-auto font-bold text-ink">{fleet.filter(d => d.mode === k).length}</span></div>))}
         </div>
         <div className="absolute bottom-6 right-3 z-[5] flex flex-col gap-2">

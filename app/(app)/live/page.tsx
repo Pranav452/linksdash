@@ -30,7 +30,7 @@ function Live() {
   const focus: Focus = d && d.job === job ? { job: d.job, route: d.route, progress: d.progress, rate: d.rate, hub: d.hub, origin: d.origin, dest: d.dest } : null;
 
   return (
-    <div className="flex flex-col-reverse lg:flex-row lg:h-[calc(100dvh-110px)]">
+    <div className="flex flex-col-reverse lg:flex-row lg:h-[calc(100dvh-110px)] min-w-0 w-full overflow-hidden">
       <aside className="lg:w-[380px] shrink-0 bg-white border-r border-line flex flex-col min-h-0">
         <div className="p-4 border-b border-line space-y-3">
           <div className="flex items-baseline justify-between"><h1 className="font-serif font-bold text-[22px]">Live shipments</h1><span className="text-[13px] text-mute">{fl?.fleet ? `${fmt(fl.fleet.length)} moving` : '…'}</span></div>
