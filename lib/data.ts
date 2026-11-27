@@ -59,10 +59,15 @@ export const PORTS: Record<string, { name: string; lat: number; lon: number; reg
 };
 
 // sea chokepoints used for routing lines on the map
-const WP: Record<string, [number, number]> = {
-  hormuz: [25.5, 57.5], aden: [12.4, 45.5], babel: [13.2, 43.0], suez: [30.0, 32.6], crete: [34.5, 22.0], sicily: [37.0, 11.5],
-  gib: [35.95, -5.7], finis: [43.5, -10.0], ushant: [48.6, -5.8], dover: [51.0, 1.6], malacca: [4.0, 99.0], sl: [5.5, 80.5],
-  sgs: [1.2, 104.2], scs: [10.0, 112.0], tw: [24.0, 120.5], atl: [40.0, -40.0], arabian: [15.0, 62.0],
+// Corridor waypoints [lat, lon]. Red Sea / Suez / Med / Iberia / Biscay / Channel geometry adapted
+// from the hand-built sea corridors of the live-map prototype (geometry only, no customer data).
+const WP: Record<string, [number, number][]> = {
+  hormuz: [[25.5, 57.5]], arabian: [[15.0, 62.0], [13.5, 60]], aden: [[12.6, 52]], babel: [[12.3, 45], [12.6, 43.4]],
+  suez: [[17.5, 39.5], [23.5, 36.5], [27.5, 33.8], [29.9, 32.56], [31.3, 32.35]],
+  crete: [[32.5, 30], [33.8, 24]], sicily: [[35.2, 15], [37.3, 5]], gib: [[35.95, -5.6]],
+  finis: [[38.9, -9.9], [41.5, -10.0], [43.6, -10.2]], ushant: [[47.5, -6], [48.8, -6], [49.8, -4.5], [50.3, -2.5]], dover: [[50.4, 0.5], [51.1, 1.5]],
+  malacca: [[2.5, 101.5], [5.5, 97.5], [6.0, 94.5]], sl: [[5.6, 82.0], [5.5, 79.0]], sgs: [[1.2, 104.2]], scs: [[10.0, 112.0]], tw: [[24.0, 120.5]],
+  atl: [[36, -20], [36.5, -40], [39.5, -65]],
 };
 
 function seaPath(o: string, h: string | null, d: string): [number, number][] {
@@ -83,7 +88,7 @@ function seaPath(o: string, h: string | null, d: string): [number, number][] {
     if (r === 'US') return ['crete', 'sicily', 'gib', 'atl'];
     return ['crete', 'sicily', 'gib', 'finis', 'ushant', 'dover'];
   };
-  const add = (pts: string[]) => pts.forEach(p => legs.push(WP[p]));
+  const add = (pts: string[]) => pts.forEach(p => legs.push(...WP[p]));
   legs.push(P(o));
   if (h) {
     // origin -> hub (short feeder), hub -> destination

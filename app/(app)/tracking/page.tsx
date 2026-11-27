@@ -71,7 +71,7 @@ function Track() {
               </button>
               {s.carrierUrl && <a href={s.carrierUrl} target="_blank" rel="noopener noreferrer" className="h-[34px] px-4 rounded-full border-[1.5px] border-navy text-navy text-[13px] font-bold grid place-items-center hover:bg-mist">Carrier site ↗</a>}
             </div>
-            <Link href={`/shipments/${s.job}`} className="block mt-4 text-[13px] text-navy hover:underline">Open shipment file {s.job} →</Link>
+            <div className="flex flex-wrap gap-x-5 gap-y-1 mt-4 text-[13px]">{s.status === 'In transit' && <Link href={`/live?job=${s.job}`} className="text-navy font-bold hover:underline">View on live map →</Link>}<Link href={`/shipments/${s.job}`} className="text-navy hover:underline">Open shipment file {s.job} →</Link></div>
           </Card>
         </div>
         <Card title="Milestones" className="mt-4" delay={240}>

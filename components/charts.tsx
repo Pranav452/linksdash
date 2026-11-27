@@ -74,7 +74,7 @@ export function RevCost({ data }: { data: { label: string; rev: number; cost: nu
   const s = hov ?? data.length - 1;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label="Revenue vs cost">
-      <defs><clipPath id="rc"><rect x={0} y={0} height={H} width={W} style={{ transformOrigin: 'left', animation: 'grow-x 1.4s cubic-bezier(.65,0,.35,1) both' }} /></clipPath></defs>
+      <defs><clipPath id="rc"><rect x={0} y={0} height={H} width={W} className="grow-clip" /></clipPath></defs>
       <Grid x={20} y={top} w={W - 40} h={ch} n={4} />
       {[0, 1, 2, 3, 4].map(i => <text key={i} x={W - 4} y={top + ch - (ch * i) / 4 - 4} textAnchor="end" fontSize={11} fill={C.mute}>{nf(lo + ((hi - lo) * i) / 4)}</text>)}
       <g clipPath="url(#rc)">
@@ -113,7 +113,7 @@ export function Gauge({ value, target, label }: { value: number; target: number;
   return (
     <svg viewBox="0 0 400 250" className="w-full max-w-[420px] h-auto mx-auto" role="img" aria-label="Emissions vs target">
       <path d={`M${200 - r},210 A${r},${r} 0 0 1 ${200 + r},210`} fill="none" stroke={C.mist} strokeWidth={26} strokeLinecap="round" />
-      <path d={`M${200 - r},210 A${r},${r} 0 0 1 ${200 + r},210`} fill="none" stroke={value > target ? C.red : C.navy} strokeWidth={26} strokeLinecap="round" strokeDasharray={`${L * p} ${L}`} style={{ ['--len' as string]: `${L * p}`, animation: 'draw 1.4s cubic-bezier(.2,.9,.2,1) both' }} />
+      <path d={`M${200 - r},210 A${r},${r} 0 0 1 ${200 + r},210`} fill="none" stroke={value > target ? C.red : C.navy} strokeWidth={26} strokeLinecap="round" strokeDasharray={`${L * p} ${L}`} className="draw" style={{ ['--len' as string]: `${L * p}`,  }} />
       <text x={200} y={180} textAnchor="middle" fontSize={64} className="num" fill={C.ink}>{label}</text>
       <text x={200} y={212} textAnchor="middle" fontSize={16} fill={C.mute}>t CO2e</text>
       <text x={40} y={244} fontSize={13} fill={C.mute}>0</text>
@@ -127,7 +127,7 @@ export function Ring({ pct }: { pct: number }) {
   return (
     <svg viewBox="0 0 200 200" className="w-[160px] sm:w-[180px] h-auto shrink-0" role="img" aria-label="Utilisation">
       <circle cx={100} cy={100} r={r} fill="none" stroke={C.mist} strokeWidth={22} />
-      <circle cx={100} cy={100} r={r} fill="none" stroke={C.navy} strokeWidth={22} strokeLinecap="round" transform="rotate(-90 100 100)" strokeDasharray={`${len} ${c}`} style={{ ['--len' as string]: `${len}`, animation: 'draw 1.2s cubic-bezier(.2,.9,.2,1) both' }} />
+      <circle cx={100} cy={100} r={r} fill="none" stroke={C.navy} strokeWidth={22} strokeLinecap="round" transform="rotate(-90 100 100)" strokeDasharray={`${len} ${c}`} className="draw" style={{ ['--len' as string]: `${len}`,  }} />
       <text x={100} y={112} textAnchor="middle" fontSize={34} className="num" fill={C.ink}>{Math.round(pct)}%</text>
     </svg>
   );
@@ -172,7 +172,7 @@ export function RouteMap({ route, progress, labels }: { route: [number, number][
     <svg viewBox={vb.join(' ')} className="w-full h-auto" role="img" aria-label="Route map">
       {dots.map(([x, y, hi], i) => <circle key={i} cx={x} cy={y} r={s * 0.24} fill={hi ? '#C5CCE8' : '#D7DCEF'} />)}
       <path d={d} fill="none" stroke={C.peri} strokeWidth={s * 0.28} strokeDasharray={`${s * 0.28} ${s * 0.65}`} strokeLinecap="round" strokeLinejoin="round" />
-      {progress > 0 && <path d={donePts.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join('')} fill="none" stroke={C.navy} strokeWidth={s * 0.38} strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray="1 1" style={{ ['--len' as string]: '1', animation: 'draw 1.4s .2s cubic-bezier(.2,.9,.2,1) both' }} />}
+      {progress > 0 && <path d={donePts.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join('')} fill="none" stroke={C.navy} strokeWidth={s * 0.38} strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray="1 1" className="draw" style={{ ['--len' as string]: '1',  }} />}
       {labels.map((l, i) => { const x = l.at[1], y = -l.at[0], right = i < labels.length - 1; const fs = s * 1.05, bw = fs * 4.4, bh = fs * 1.75;
         return <g key={l.code + i} className="pop" style={{ animationDelay: `${300 + i * 250}ms` }}>
           <circle cx={x} cy={y} r={s * 0.62} fill="#fff" stroke={l.hub ? C.red : C.navy} strokeWidth={s * 0.24} />

@@ -9,6 +9,7 @@ import { fetcher, Range, RangeCtx, RANGE_LABEL } from '@/lib/client';
 const TABS = [
   { label: 'Overview', href: '/overview', api: 'performance' },
   { label: 'Tracking', href: '/tracking' },
+  { label: 'Live map', href: '/live' },
   { label: 'Shipments', href: '/shipments' },
   { label: 'Analytics', href: '/analytics/transit', match: '/analytics', api: 'transit' },
   { label: 'Financials', href: '/financials', api: 'financials' },
@@ -87,7 +88,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </nav>
           </header>
           {menu && <div className="fixed inset-0 z-20" onClick={() => setMenu('')} />}
-          <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 py-6">{children}</main>
+          {path.startsWith('/live') ? <main className="flex-1 w-full">{children}</main> : <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 py-6">{children}</main>}
           <footer className="text-center text-[12px] text-mute py-5 border-t border-line bg-white">Demo environment — sample data · Links</footer>
         </div>
       </RangeCtx.Provider>

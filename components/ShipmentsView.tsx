@@ -119,7 +119,7 @@ function ShipmentPanel({ job, onClose }: { job: string; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-40" role="dialog" aria-modal aria-label={`Shipment ${job}`}>
       <div className="absolute inset-0 bg-[rgba(15,21,66,.28)] card-in" style={{ animationDuration: '.3s' }} onClick={onClose} />
-      <aside className="absolute right-0 top-0 h-full w-full sm:w-[540px] bg-white shadow-[0_0_40px_rgba(15,21,66,.3)] border-l-4 border-red overflow-y-auto" style={{ animation: 'slide-in .45s cubic-bezier(.2,.9,.2,1) both' }}>
+      <aside className="slide-in absolute right-0 top-0 h-full w-full sm:w-[540px] bg-white shadow-[0_0_40px_rgba(15,21,66,.3)] border-l-4 border-red overflow-y-auto">
         <div className="p-6 sm:p-8">
           <div className="flex items-start justify-between gap-3">
             <h2 className="font-[family-name:var(--font-mono)] text-[24px] sm:text-[28px]">{job}</h2>
