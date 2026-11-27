@@ -66,15 +66,24 @@ export default function LiveMap({ fleet, focus, onSelect, compact = false, inter
     if (src) { const n = Math.max(2, Math.round(p * f.route.length)); src.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [...f.route.slice(0, n - 1), pointAt(f.route, p)] } }); }
   };
 
+  // fitBounds throws ("reading 'center'") when the container is 0px or padding exceeds it.
+  const safeFit = (m: any, b: LngLatBounds, opts: any) => {
+    m.resize();
+    const c = m.getContainer();
+    const pad = typeof opts.padding === 'number' ? opts.padding * 2 : 140;
+    if (c.clientWidth <= pad || c.clientHeight <= pad) { m.jumpTo({ center: b.getCenter(), zoom: 1.6 }); return; }
+    try { if (m.cameraForBounds(b, opts)) m.fitBounds(b, opts); else m.jumpTo({ center: b.getCenter(), zoom: 1.6 }); }
+    catch { m.jumpTo({ center: b.getCenter(), zoom: 1.6 }); }
+  };
   const fitFleet = (duration = 1800) => {
     const m = map.current, pts = fleetRef.current; if (!m || !pts.length) return;
     const b = pts.reduce((a, p) => a.extend([p.lng, p.lat]), new LngLatBounds([pts[0].lng, pts[0].lat], [pts[0].lng, pts[0].lat]));
-    m.fitBounds(b, { padding: compact ? 20 : 70, maxZoom: 3.2, pitch: compact ? 0 : 25, bearing: 0, duration });
+    safeFit(m, b, { padding: compact ? 20 : 70, maxZoom: 3.2, pitch: compact ? 0 : 25, bearing: 0, duration });
   };
   const flyFocus = () => {
     const m = map.current, f = focusRef.current; if (!m || !f || f.route.length < 2) return;
     const b = f.route.reduce((a, c) => a.extend(c), new LngLatBounds(f.route[0], f.route[0]));
-    m.fitBounds(b, { padding: { top: 80, bottom: 80, left: 60, right: 60 }, maxZoom: 6, pitch: 35, bearing: -10, duration: 2000 });
+    safeFit(m, b, { padding: { top: 80, bottom: 80, left: 60, right: 60 }, maxZoom: 6, pitch: 35, bearing: -10, duration: 2000 });
   };
 
   const applyFocus = (fly: boolean) => {
@@ -151,7 +160,7 @@ export default function LiveMap({ fleet, focus, onSelect, compact = false, inter
   const btn = 'w-[34px] h-[34px] rounded-[10px] bg-white/95 border border-line text-navy grid place-items-center hover:bg-mist shadow-[0_2px_8px_rgba(15,21,66,.25)]';
   return (
     <div className="absolute inset-0 bg-deep">
-      <div ref={box} className="absolute inset-0" />
+      <div ref={box} className="absolute inset-0 h-full w-full" style={{ position: "absolute" }} />
       {failed && <div className="absolute inset-0 grid place-items-center text-pale text-sm p-6 text-center">The 3D map needs WebGL, which this browser has disabled. The shipment list still works.</div>}
       {!compact && <>
         <div className="absolute top-3 left-3 z-[5] bg-white/95 rounded-[10px] border border-line px-3 py-2 text-[12px] shadow-[0_2px_8px_rgba(15,21,66,.25)]">
