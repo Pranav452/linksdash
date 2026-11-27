@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy: #2D3688;
+  --color-deep: #0F1542;
+  --color-red: #D33A35;
+  --color-redl: #F0625C;
+  --color-ice: #F3F5FA;
+  --color-line: #E3E7F1;
+  --color-ink: #161C46;
+  --color-mute: #7A84A8;
+  --color-peri: #6C7BD0;
+  --color-pale: #B9C2EA;
+  --color-mist: #E9ECF7;
+  --color-ok: #2E8B6E;
+  --color-okbg: #E3F2EC;
+  --color-badbg: #FBE7E6;
+  --font-serif: Georgia, "Times New Roman", serif;
+  --font-din: Bahnschrift, "DIN Alternate", "Barlow", "Segoe UI", sans-serif;
+  --font-sans: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --font-mono: Consolas, "SFMono-Regular", Menlo, monospace;
+}
+
+html, body { background: #F3F5FA; color: #161C46; }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+.lbl { font-family: var(--font-din); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #7A84A8; }
+.num { font-family: var(--font-din); font-variant-numeric: tabular-nums; }
+
+@keyframes fade-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes grow-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes pulse-ring { from { r: 9; opacity: .4; } to { r: 34; opacity: 0; } }
+@keyframes blink { 50% { opacity: .3; } }
+@keyframes shimmer { 100% { transform: translateX(100%); } }
+@keyframes slide-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes draw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
+
+.card-in { animation: fade-up .5s cubic-bezier(.2,.8,.2,1) both; }
+.bar-y { transform-origin: bottom; transform-box: fill-box; animation: grow-y .8s cubic-bezier(.2,.9,.2,1) both; }
+.bar-x { transform-origin: left; transform-box: fill-box; animation: grow-x .8s cubic-bezier(.2,.9,.2,1) both; }
+.pop { animation: pop .45s cubic-bezier(.3,1.4,.5,1) both; transform-box: fill-box; transform-origin: center; }
+.live { animation: blink 1.6s ease-in-out infinite; }
+.skel { position: relative; overflow: hidden; background: #E9ECF7; border-radius: 8px; }
+.skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent); animation: shimmer 1.4s infinite; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
