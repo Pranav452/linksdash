@@ -150,7 +150,7 @@ function Chrome({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[232px_1fr]">
       <aside className="hidden lg:flex flex-col sticky top-0 h-dvh bg-deep text-white">
-        <Link href={withGF('/overview', qs)} className="h-14 flex items-center gap-2.5 px-5 border-b border-white/10"><span className="bg-white rounded-md px-1.5 py-0.5"><Image src="/linkslogo.png" alt="Links" width={64} height={26} priority className="h-[26px] w-auto" /></span><span className="text-[11px] text-[#AEB6DA] leading-tight">Freight<br />analytics</span></Link>
+        <Link href={withGF('/overview', qs)} className="h-14 flex items-center gap-2.5 px-5 border-b border-white/10"><span className="bg-white rounded-md px-1.5 py-0.5"><Image src="/linkslogo.png" alt="Links" width={52} height={26} priority className="h-[26px] w-[52px]" /></span><span className="text-[11px] text-[#AEB6DA] leading-tight">Freight<br />analytics</span></Link>
         <div className="flex-1 overflow-y-auto">{side}</div>
         <div className="p-4 text-[11px] text-[#AEB6DA] border-t border-white/10">Links Logistics BV · v2.4</div>
       </aside>

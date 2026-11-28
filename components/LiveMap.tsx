@@ -41,7 +41,7 @@ function pin(color: string, label: string) {
   return d.firstChild as HTMLElement;
 }
 
-export default function LiveMap({ fleet, focus, onSelect, compact = false, interactive = true, start = '2024-12-09T08:47:00Z' }: { fleet: FleetDot[]; focus: Focus; onSelect?: (job: string) => void; compact?: boolean; interactive?: boolean; start?: string }) {
+export default function LiveMap({ fleet, focus, onSelect, compact = false, interactive = true, start = '2024-12-09T08:47:00Z', modes = ['Sea', 'Air', 'Road'] }: { fleet: FleetDot[]; focus: Focus; onSelect?: (job: string) => void; compact?: boolean; interactive?: boolean; start?: string; modes?: string[] }) {
   const box = useRef<HTMLDivElement>(null), map = useRef<MlMap | null>(null), ready = useRef(false);
   const fleetRef = useRef(fleet), focusRef = useRef(focus), selRef = useRef(onSelect);
   const ship = useRef<Marker | null>(null), pins = useRef<Marker[]>([]);
@@ -171,7 +171,7 @@ export default function LiveMap({ fleet, focus, onSelect, compact = false, inter
           <div className="font-[family-name:var(--font-mono)] text-mute mt-0.5">{fleetNow.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} UTC</div>
         </div>
         <div className="absolute bottom-6 left-3 z-[5] bg-white/95 rounded-[10px] border border-line px-3 py-2 text-[12px] space-y-1 shadow-[0_2px_8px_rgba(15,21,66,.25)]">
-          {[['At sea', RED, 'Sea'], ['In the air', NAVY, 'Air'], ['On the road', '#6C7BD0', 'Road']].map(([l, c, k]) => (
+          {[['At sea', RED, 'Sea'], ['In the air', NAVY, 'Air'], ['On the road', '#6C7BD0', 'Road']].filter(([, , k]) => modes.includes(k)).map(([l, c, k]) => (
             <div key={k} className="flex items-center gap-2 min-w-[130px]"><span className="w-2.5 h-2.5 rounded-full border border-white" style={{ background: c }} /><span className="lbl !text-[11px]">{l}</span><span className="ml-auto font-bold text-ink">{fleet.filter(d => d.mode === k).length}</span></div>))}
         </div>
         <div className="absolute bottom-6 right-3 z-[5] flex flex-col gap-2">

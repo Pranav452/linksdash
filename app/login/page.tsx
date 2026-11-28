@@ -27,7 +27,7 @@ export default function Login() {
       </section>
       <section className="flex items-center justify-center p-6 bg-ice">
         <form onSubmit={submit} className="card-in w-full max-w-sm bg-white rounded-[14px] border border-line shadow-[0_4px_18px_rgba(22,28,70,.06)] p-8">
-          <Image src="/linkslogo.png" alt="Links" width={120} height={49} priority className="h-auto w-[120px]" />
+          <Image src="/linkslogo.png" alt="Links" width={120} height={60} priority className="h-[60px] w-[120px]" />
           <h2 className="mt-6 font-serif font-bold text-2xl">Sign in</h2>
           <p className="text-sm text-mute mt-1">Use your Links account.</p>
           <label className="block mt-6 lbl" htmlFor="un">Username</label>

@@ -51,7 +51,18 @@ export async function dataset(): Promise<Dataset | null> {
   catch (e) { CACHE = { at: Date.now() - TTL + 30000, ds: null, err: String(e), mt }; return null; }
 }
 let BY: Map<string, WO> = new Map();
-function index(ds: Dataset | null) { BY = new Map((ds?.workOrders ?? []).map(w => [w.wo, w])); }
+/** provenance methods come from the import with raw sheet column names — rewrite them once into client-facing wording */
+const COLS: [RegExp, string][] = [
+  [/^sheet: FINAL VSL SOB \(actual\)$/, 'Work-order sheet: final vessel on-board date (actual sailing)'], [/^FINAL VSL SOB$/, 'Work-order sheet: final vessel on-board date'],
+  [/^sheet: CURRENT ETD$/, 'Work-order sheet: current ETD'], [/^sheet: DO ETD$/, 'Work-order sheet: ETD on the delivery order'], [/^ETA AT DESTINATION$/, 'Work-order sheet: ETA at destination'],
+  [/^ETD \(FINAL VSL SOB \(actual\)\)/, 'Actual sailing date'], [/^ETD \(CURRENT ETD\)/, 'Current ETD'], [/^ETD \(DO ETD\)/, 'ETD on the delivery order'],
+  [/NSA→/g, 'Nhava Sheva → '], [/ETA has passed: arrival assumed on ETA/, 'ETA has passed without a carrier confirmation: arrival assumed on the ETA'],
+];
+const human = (m: string) => COLS.reduce((s, [re, r]) => s.replace(re, r), m);
+function index(ds: Dataset | null) {
+  BY = new Map((ds?.workOrders ?? []).map(w => [w.wo, w]));
+  for (const w of ds?.workOrders ?? []) for (const v of Object.values(w.prov ?? {})) if (v && typeof v.method === 'string') v.method = human(v.method);
+}
 export const woByNo = (no: string) => BY.get(no);
 
 /** Server-side tenant guard for every /api/bajaj route (defence in depth on top of proxy.ts). */

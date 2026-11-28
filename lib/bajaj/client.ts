@@ -2,7 +2,10 @@
 import useSWR from 'swr';
 import { useSearchParams } from 'next/navigation';
 import { useMemo } from 'react';
-import { fetcher } from '@/lib/client';
+import { fetcher, dShort as dS, dLong as dL } from '@/lib/client';
+/** date labels with the 3-letter month used across the workspace (ICU renders September as "Sept") */
+export const dShort = (iso: string | null | undefined) => dS(iso).replace('Sept', 'Sep');
+export const dLong = (iso: string | null | undefined) => dL(iso).replace('Sept', 'Sep');
 
 export const BF_KEYS = ['tab', 'country', 'pod', 'line', 'plant', 'cargo', 'status', 'model', 'gate', 'from', 'to'] as const;
 export type BMeta = { hasData: boolean; session: { user: string; workspace: string }; generatedAt?: string; today?: string; total?: number;

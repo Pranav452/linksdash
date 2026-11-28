@@ -1,19 +1,55 @@
-import type { Dataset, WO, Lane } from './store';
+import type { Dataset, WO, Lane, Charge } from './store';
 import { TODAY } from './store';
 import type { LoadPlan, LoadUnit, UnitKind } from '@/components/bajaj/loadTypes';
 
-export const FILTER_KEYS = ['q', 'tab', 'country', 'pod', 'line', 'plant', 'cargo', 'status', 'model', 'gate', 'from', 'to'] as const;
+export const FILTER_KEYS = ['q', 'tab', 'country', 'pod', 'line', 'plant', 'cargo', 'status', 'model', 'gate', 'from', 'to', 'flag'] as const;
 export type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
 export const parseFilters = (sp: URLSearchParams): Filters => Object.fromEntries(FILTER_KEYS.map(k => [k, sp.get(k) ?? '']).filter(([, v]) => v));
+/** global filter-bar keys (everything except the grid's own search / exception flag) */
+export const GLOBAL_KEYS = ['tab', 'country', 'pod', 'line', 'plant', 'cargo', 'status', 'model', 'gate', 'from', 'to'] as const;
+export const hasGlobal = (f: Filters) => GLOBAL_KEYS.some(k => !!f[k]);
 const n = (s: string) => s.toLowerCase().replace(/[\s\-/]/g, '');
 
+// ---------- per-dataset indexes (built once, reused by every request) ----------
+const CHG = new WeakMap<Dataset, Map<string, Charge[]>>();
+export function chargesOf(ds: Dataset, wo: string): Charge[] {
+  let m = CHG.get(ds);
+  if (!m) { m = new Map(); for (const c of ds.charges) m.set(c.wo, [...(m.get(c.wo) ?? []), c]); CHG.set(ds, m); }
+  return m.get(wo) ?? [];
+}
+const HAY = new WeakMap<WO, string>();
+const hay = (w: WO) => { let h = HAY.get(w); if (h == null) { h = n([w.wo, w.booking, w.bl, w.vessel, w.voyage, w.veh, w.model, w.country, w.portRaw, w.po, w.ffJob, w.sb, ...w.containerList.map(c => c.no)].filter(Boolean).join('|')); HAY.set(w, h); } return h; };
+
+/** ETD slip in days: ETD on the D/O (planned) -> current ETD (or actual departure when no current ETD) */
+export const etdSlip = (w: WO) => { const c = w.curEtd ?? w.atd; return w.doEtd && c ? Math.round((Date.parse(c) - Date.parse(w.doEtd)) / 86400000) : null; };
+/** days the container gated in after (+) / before (-) the gate cut-off */
+export const cutoffDays = (w: WO) => (w.gatedIn && w.gateCutoff ? Math.round((Date.parse(w.gatedIn) - Date.parse(w.gateCutoff)) / 86400000) : null);
+export const maxBuffer = (ds: Dataset, w: WO) => w.bufferIds.reduce<number | null>((m, i) => { const t = ds.buffer[i]?.tatBuffer; return t != null && (m == null || t > m) ? t : m; }, null);
+
+/** exception flags used by saved views, quick chips and the exceptions list */
+export const FLAGS: Record<string, { label: string; test: (ds: Dataset, w: WO) => boolean }> = {
+  late: { label: 'Late at cut-off', test: (_, w) => cutoff(w) === 'Late' },
+  slip: { label: 'ETD slipped', test: (_, w) => (etdSlip(w) ?? 0) > 0 },
+  bigslip: { label: 'ETD slipped 7+ days', test: (_, w) => (etdSlip(w) ?? 0) >= 7 },
+  buffer: { label: 'Has buffer stay', test: (_, w) => w.bufferIds.length > 0 },
+  longbuffer: { label: 'Buffer stay 10+ days', test: (ds, w) => (maxBuffer(ds, w) ?? 0) >= 10 },
+  detention: { label: 'Has detention', test: (ds, w) => chargesOf(ds, w.wo).length > 0 },
+  est: { label: 'Estimated ETA', test: (_, w) => w.prov.eta?.source === 'estimated' },
+};
+
 export function filterWOs(ds: Dataset, f: Filters): WO[] {
-  const q = f.q ? n(f.q) : '';
+  const q = f.q ? n(f.q) : '', fl = f.flag ? FLAGS[f.flag] : null;
   return ds.workOrders.filter(w =>
     (!f.tab || w.tab === f.tab) && (!f.country || w.country === f.country) && (!f.pod || w.pod === f.pod) && (!f.line || w.line === f.line) && (!f.plant || w.plant === f.plant) &&
     (!f.cargo || w.cargo === f.cargo) && (!f.status || w.status === f.status) && (!f.model || w.family === f.model) && (!f.gate || w.polGate === f.gate) &&
     (!f.from || (w.etd ?? w.stuffing ?? '') >= f.from) && (!f.to || (w.etd ?? w.stuffing ?? '9') <= f.to) &&
-    (!q || n([w.wo, w.booking, w.bl, w.vessel, w.voyage, w.veh, w.model, w.country, w.portRaw, w.po, w.ffJob, w.sb, ...w.containerList.map(c => c.no)].filter(Boolean).join('|')).includes(q)));
+    (!fl || fl.test(ds, w)) && (!q || hay(w).includes(q)));
+}
+/** buffer / detention rows in scope: all rows without global filters, else rows linked to a filtered work order */
+export function scopeBuffer(ds: Dataset, f: Filters) {
+  if (!hasGlobal(f)) return { buffer: ds.buffer, charges: ds.charges, scoped: false };
+  const set = new Set(filterWOs(ds, Object.fromEntries(GLOBAL_KEYS.map(k => [k, f[k] ?? ''])) as Filters).map(w => w.wo));
+  return { buffer: ds.buffer.filter(b => set.has(b.wo)), charges: ds.charges.filter(c => set.has(c.wo)), scoped: true };
 }
 
 export const DAY = 86400000;
@@ -74,8 +110,39 @@ export function overview(ds: Dataset, l: WO[]) {
 }
 
 export function gridRow(ds: Dataset, w: WO) {
-  return { wo: w.wo, tab: w.tab, model: w.model, family: w.family, category: w.category, veh: w.veh, qty: w.qty, cont: ctrs(w), ctype: w.ctype, cargo: w.cargo, country: w.country, pod: w.pod, podName: w.pod ? ds.lanes[w.pod]?.name : w.portRaw,
-    line: w.line, vessel: w.vessel, voyage: w.voyage, plant: w.plant, gate: w.polGate, stuffing: w.stuffing, etd: w.etd, eta: w.eta, etaSrc: w.prov.eta?.source ?? null, etaMethod: w.prov.eta?.method ?? null, status: w.status, statusEst: w.statusEst, haz: w.haz, cutoff: cutoff(w) };
+  const ch = chargesOf(ds, w.wo);
+  return { wo: w.wo, tab: w.tab, model: w.model, family: w.family, category: w.category, veh: w.veh, qty: w.qty, cont: ctrs(w), ctype: w.ctype, cargo: w.cargo, country: w.country, pod: w.pod, podName: w.pod ? ds.lanes[w.pod]?.name ?? w.portRaw : w.portRaw,
+    line: w.line, vessel: w.vessel, voyage: w.voyage, plant: w.plant, gate: w.polGate, stuffing: w.stuffing, etd: w.etd, eta: w.eta, etaSrc: w.prov.eta?.source ?? null, etaMethod: w.prov.eta?.method ?? null, status: w.status, statusEst: w.statusEst, haz: w.haz, cutoff: cutoff(w),
+    agent: w.agent, booking: w.booking, bl: w.bl, teu: w.teu, slip: etdSlip(w), cutoffDays: cutoffDays(w), buffer: w.bufferIds.length, bufferDays: maxBuffer(ds, w), detention: ch.length ? ch.reduce((s, c) => s + (c.payable ?? 0), 0) : null };
+}
+export type GridRowT = ReturnType<typeof gridRow>;
+const str = (v: string | null | undefined) => v ?? '';
+/** server-side sort keys for the work-order grid (nulls always last) */
+export const SORTS: Record<string, (r: GridRowT) => string | number | null> = {
+  wo: r => r.wo, model: r => r.model, qty: r => r.qty, cont: r => r.cont, ctype: r => r.ctype, dest: r => r.podName, country: r => r.country, line: r => r.line, plant: r => r.plant, agent: r => r.agent,
+  stuffing: r => r.stuffing, etd: r => r.etd, eta: r => r.eta, status: r => ['Planned', 'Pre-carriage', 'Gated in', 'In transit', 'Arrived'].indexOf(r.status), slip: r => r.slip, cutoff: r => r.cutoffDays,
+  buffer: r => r.bufferDays, detention: r => r.detention, booking: r => r.booking, tab: r => r.tab, teu: r => r.teu,
+};
+export function sortRows(rows: GridRowT[], sort: string | null, dir: string | null) {
+  const k = SORTS[sort ?? 'etd'] ?? SORTS.etd, d = dir === 'asc' ? 1 : -1;
+  return rows.sort((a, b) => { const x = k(a), y = k(b); if (x == null || x === '') return y == null || y === '' ? str(a.wo).localeCompare(b.wo) : 1; if (y == null || y === '') return -1; return (x < y ? -1 : x > y ? 1 : 0) * d || a.wo.localeCompare(b.wo); });
+}
+export const countBy = <T,>(l: T[], k: (x: T) => string) => l.reduce<Record<string, number>>((m, x) => { const key = k(x); m[key] = (m[key] ?? 0) + 1; return m; }, {});
+export const pageOf = <T,>(l: T[], page: number, per = 20) => { const pages = Math.max(1, Math.ceil(l.length / per)), p = Math.min(Math.max(1, page), pages); return { total: l.length, page: p, pages, per, rows: l.slice((p - 1) * per, p * per) }; };
+
+/** one pass over the (filtered) work orders -> per-lane stats */
+export function laneStats(ds: Dataset, l: WO[]) {
+  const by = new Map<string, { wos: number; containers: number; teu: number; units: number; lines: Map<string, number>; lastEtd: string | null; inTransit: number }>();
+  for (const w of l) {
+    if (!w.pod || !ds.lanes[w.pod]) continue;
+    let s = by.get(w.pod); if (!s) { s = { wos: 0, containers: 0, teu: 0, units: 0, lines: new Map(), lastEtd: null, inTransit: 0 }; by.set(w.pod, s); }
+    const c = ctrs(w); s.wos++; s.containers += c; s.teu += w.teu; s.units += units(w); if (w.status === 'In transit') s.inTransit++;
+    if (w.line) s.lines.set(w.line, (s.lines.get(w.line) ?? 0) + c);
+    if (w.etd && (!s.lastEtd || w.etd > s.lastEtd)) s.lastEtd = w.etd;
+  }
+  return [...by.entries()].map(([code, s]) => { const ln = ds.lanes[code];
+    return { code, name: ln.name, country: ln.country, transit: ln.transit, hub: ln.hubName, hubCode: ln.hub, hubAt: ln.hubAt, km: ln.km, note: ln.note, lat: ln.lat, lon: ln.lon,
+      wos: s.wos, containers: s.containers, teu: s.teu, units: s.units, inTransit: s.inTransit, lastEtd: s.lastEtd, lines: [...s.lines.entries()].sort((a, b) => b[1] - a[1]).map(([line, containers]) => ({ line, containers })) }; });
 }
 
 /** lane route as [lat, lon] for the SVG route map */

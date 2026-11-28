@@ -1,1 +1,2 @@
-import { DashS } from '@/components/skeletons'; export default function Loading() { return <DashS />; }
+import { WOFileSkeleton } from '@/components/bajaj/wo/WOFile';
+export default function Loading() { return <WOFileSkeleton />; }

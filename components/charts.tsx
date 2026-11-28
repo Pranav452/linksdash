@@ -139,7 +139,7 @@ let LAND: Promise<Poly[]> | null = null;
 const loadLand = () => (LAND ??= fetch('/geo/land-50m.json').then(r => r.json()).then(j => j.features.flatMap((f: { geometry: { type: string; coordinates: Poly | Poly[] } }) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates as Poly] : (f.geometry.coordinates as Poly[])))));
 const PORT_NAMES: Record<string, string> = { INNSA: 'Nhava Sheva', INMUN: 'Mundra', INMAA: 'Chennai', LKCMB: 'Colombo', BDCGP: 'Chittagong', CNSHA: 'Shanghai', CNNGB: 'Ningbo', KRPUS: 'Busan', VNSGN: 'Ho Chi Minh', THLCH: 'Laem Chabang', SGSIN: 'Singapore', MYPKG: 'Port Klang', MYTPP: 'Tg Pelepas', AEJEA: 'Jebel Ali', NLRTM: 'Rotterdam', DEHAM: 'Hamburg', BEANR: 'Antwerp', GBFXT: 'Felixstowe', ESVLC: 'Valencia', FRLEH: 'Le Havre', USNYC: 'New York', BOM: 'Mumbai', DEL: 'Delhi', PVG: 'Shanghai', FRA: 'Frankfurt', LHR: 'London', AMS: 'Amsterdam', CDG: 'Paris', DEDUS: 'Duisburg', FRPAR: 'Paris', PLWAW: 'Warsaw', ITMIL: 'Milan' };
 
-export function RouteMap({ route, progress, labels }: { route: [number, number][]; progress: number; labels: { code: string; at: [number, number]; hub?: boolean }[] }) {
+export function RouteMap({ route, progress, labels }: { route: [number, number][]; progress: number; labels: { code: string; at: [number, number]; hub?: boolean; name?: string }[] }) {
   const [land, setLand] = useState<Poly[] | null>(null);
   const [view, setView] = useState({ z: 1, cx: 0, cy: 0 });
   const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null), svgRef = useRef<SVGSVGElement>(null);
@@ -171,6 +171,22 @@ export function RouteMap({ route, progress, labels }: { route: [number, number][
   const rest: [number, number][] = [ship, ...pts.filter((_, i) => cum[i] > dd)];
   const line = (l: [number, number][]) => l.map((q, i) => `${i ? 'L' : 'M'}${q[0].toFixed(3)},${q[1].toFixed(3)}`).join('');
   const u = w / 780; // 1 screen px in map units
+  // label placement: preferred side first; flip / nudge when a label would leave the frame, sit under the zoom controls or the legend, or hit another label
+  const placed = (() => {
+    const out: { l: (typeof labels)[number]; x: number; y: number; tw: number; name: string; lx: number; ly: number }[] = [];
+    const m = 4 * u, avoid = [{ x0: vx + w - 48 * u, y0: vy + h - 124 * u, x1: vx + w, y1: vy + h }, { x0: vx, y0: vy + h - 38 * u, x1: vx + 220 * u, y1: vy + h }];
+    const hit = (a: { x0: number; y0: number; x1: number; y1: number }, b: typeof a) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+    labels.forEach((l, i) => {
+      const x = l.at[1] * box.k, y = -l.at[0], name = l.name ?? PORT_NAMES[l.code] ?? l.code, right = i === 0 || !!l.hub, tw = (name.length + l.code.length + 2) * 7 * u + 16 * u, th = 24 * u;
+      const R = x + u * 12, L = x - u * 12 - tw, C = x - tw / 2;
+      const cands: [number, number][] = [[right ? R : L, y - u * 12], [right ? L : R, y - u * 12], [C, y - u * 40], [C, y + u * 16]];
+      const ok = ([lx, ly]: [number, number]) => { const r = { x0: lx, y0: ly, x1: lx + tw, y1: ly + th };
+        return r.x0 >= vx + m && r.x1 <= vx + w - m && r.y0 >= vy + m && r.y1 <= vy + h - m && !avoid.some(a => hit(r, a)) && !out.some(o => hit(r, { x0: o.lx, y0: o.ly, x1: o.lx + o.tw, y1: o.ly + th })); };
+      const [lx, ly] = cands.find(ok) ?? cands[0];
+      out.push({ l, x, y, tw, name, lx, ly });
+    });
+    return out;
+  })();
   const onDown = (e: React.PointerEvent) => { (e.target as Element).setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy }; };
   const onMove = (e: React.PointerEvent) => { if (!drag.current || !svgRef.current) return; const s = w / svgRef.current.clientWidth; setView(v => ({ ...v, cx: drag.current!.cx - (e.clientX - drag.current!.x) * s, cy: drag.current!.cy - (e.clientY - drag.current!.y) * s })); };
   const zoom = (f: number) => setView(v => ({ ...v, z: Math.max(1, Math.min(8, v.z * f)) }));
@@ -184,10 +200,10 @@ export function RouteMap({ route, progress, labels }: { route: [number, number][
         <path d={line(pts)} fill="none" stroke="#fff" strokeWidth={u * 9} strokeLinecap="round" strokeLinejoin="round" />
         <path d={line(rest)} fill="none" stroke="#2D3688" strokeWidth={u * 3.5} strokeDasharray={`${u * 7} ${u * 6}`} strokeLinecap="round" strokeLinejoin="round" opacity={0.75} />
         {p > 0 && <path d={line(done)} fill="none" stroke="#2D3688" strokeWidth={u * 5} strokeLinecap="round" strokeLinejoin="round" />}
-        {labels.map((l, i) => { const x = l.at[1] * box.k, y = -l.at[0], name = PORT_NAMES[l.code] ?? l.code, right = i === 0 || l.hub; const tw = (name.length + l.code.length + 2) * 7 * u + 16 * u;
+        {placed.map(({ l, x, y, tw, name, lx, ly }, i) => {
           return <g key={l.code + i}>
             <circle cx={x} cy={y} r={u * 7} fill="#fff" stroke={l.hub ? '#D33A35' : '#2D3688'} strokeWidth={u * 3.5} />
-            <g transform={`translate(${right ? x + u * 12 : x - u * 12 - tw},${y - u * 12})`}><rect width={tw} height={u * 24} rx={u * 6} fill="#161C46" /><text x={u * 8} y={u * 16.5} fontSize={u * 12} fill="#fff" fontWeight={700}>{name}<tspan fill="#B9C2EA" fontWeight={400} fontFamily="Consolas, monospace"> {l.code}</tspan></text></g>
+            <g transform={`translate(${lx},${ly})`}><rect width={tw} height={u * 24} rx={u * 6} fill="#161C46" /><text x={u * 8} y={u * 16.5} fontSize={u * 12} fill="#fff" fontWeight={700}>{name}<tspan fill="#B9C2EA" fontWeight={400} fontFamily="Consolas, monospace"> {l.code}</tspan></text></g>
           </g>; })}
         {p > 0 && p < 1 && <g>
           <circle cx={ship[0]} cy={ship[1]} r={u * 10} fill="rgba(211,58,53,.3)"><animate attributeName="r" from={u * 10} to={u * 26} dur="1.8s" repeatCount="indefinite" /><animate attributeName="opacity" from="1" to="0" dur="1.8s" repeatCount="indefinite" /></circle>
@@ -217,7 +233,9 @@ export function VBars({ data, series, stacked = false, unit = '', height = 300, 
   const { t, on, off } = useTip();
   const W = 720, H = height, top = 20, ch = H - 60, left = 44;
   const val = (d: Record<string, unknown>, k: string) => Number(d[k] ?? 0) || 0;
-  const max = niceMax(Math.max(1, ...data.map(d => (stacked ? series.reduce((a, s) => a + val(d, s.key), 0) : Math.max(...series.map(s => val(d, s.key)))))));
+  const peak = Math.max(1, ...data.map(d => (stacked ? series.reduce((a, s) => a + val(d, s.key), 0) : Math.max(...series.map(s => val(d, s.key))))));
+  // small values: keep the 4 gridline labels whole numbers (e.g. 0 2 4 6 8 rather than 0 2 4 5 7)
+  const max = dec === 0 && peak < 40 && (niceMax(peak) / 4) % 1 ? Math.ceil((peak * 1.08) / 4) * 4 : niceMax(peak);
   const step = (W - left - 10) / Math.max(1, data.length), gw = Math.min(56, step * 0.7), bw = stacked ? gw : gw / series.length;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" onMouseLeave={off}>

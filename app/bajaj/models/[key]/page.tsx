@@ -1,45 +1,124 @@
 'use client';
-import { use, useState } from 'react';
+import { Suspense, use, useEffect } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import useSWR from 'swr';
+import useSWR, { preload } from 'swr';
 import { Card } from '@/components/ui';
-import { BarList, Stat } from '@/components/Page';
+import { BarList, SectionTitle } from '@/components/Page';
 import { VBars } from '@/components/lazy';
 import { fetcher, fmt } from '@/lib/client';
+import { useBF, withQS } from '@/lib/bajaj/client';
 import { Est, Flag, BTitle } from '@/components/bajaj/bits';
-import { ModelArt } from '@/components/bajaj/ModelArt';
-import { WOTable, Pager, type GridRow } from '@/components/bajaj/WOTable';
+import { WOTable, type GridRow } from '@/components/bajaj/WOTable';
+import { useListState, PagerBar, nextSort } from '@/components/bajaj/lists/kit';
+import { monLabel } from '@/components/bajaj/lists/charts';
+import { modelAsset } from '@/lib/bajaj/modelAssets';
 import type { UnitKind } from '@/components/bajaj/loadTypes';
 
-const Showcase = dynamic(() => import('@/components/bajaj/ModelShowcase3D'), { ssr: false, loading: () => <div className="skel w-full h-full" /> });
+const Showcase = dynamic(() => import('@/components/bajaj/ModelShowcase3D'), { ssr: false, loading: () => <div className="skel w-full h-full !rounded-none" /> });
 type D = { key: string; label: string; category: string | null; kind: UnitKind; kerbKg: number | null; crate: [number, number, number] | null; estUnitKg: number | null; wos: number; units: number; containers: number; teu: number; estT: number;
-  topDest: { country: string; containers: number }[]; upc: { state: string; achieved: number | null }[]; typicalCbu: number | null; trend: { label: string; v: number }[]; variants: string[]; rows: GridRow[]; total: number; page: number; pages: number };
+  topDest: { country: string; containers: number }[]; upc: { state: string; achieved: number | null }[]; typicalCbu: number | null; trend: { label: string; v: number }[]; variants: string[]; states?: string[] };
+type G = { total: number; page: number; pages: number; per: number; rows: GridRow[] };
+const CAT: Record<string, string> = { motorcycle: 'Motorcycle', scooter: 'Electric scooter', '3-wheeler': '3-wheeler', parts: 'Spare parts' };
+const STATE: Record<string, string> = { CBU: 'Built-up (CBU)', SKD: 'Semi knocked-down (SKD)', CKD: 'Knocked-down kit (CKD)', PLP: 'Kit (PLP)', SP: 'Spare parts', PARTS: 'Parts lots', FRAMES: 'Frame lots' };
+const m = (mm: number) => (mm / 1000).toFixed(2);
+const TEXT_SORTS = ['wo', 'model', 'dest', 'line', 'plant', 'agent', 'booking', 'tab', 'country'];
 
-export default function Model({ params }: { params: Promise<{ key: string }> }) {
-  const { key } = use(params); const [page, setPage] = useState(1);
-  const { data: d, isValidating } = useSWR<D>(`/api/bajaj/models/${key}?page=${page}`, fetcher, { keepPreviousData: true });
-  if (!d) return <div className="skel h-[600px]" />;
+function Spec({ label, children, tip }: { label: string; children: React.ReactNode; tip?: string }) {
+  return <div className="rounded-[10px] bg-ice px-3 py-2.5 min-w-0" title={tip}><div className="lbl !text-[10.5px] truncate" title={label}>{label}</div><div className="font-bold text-[16px] mt-0.5 tabular-nums leading-snug break-words">{children}</div></div>;
+}
+
+function ModelPage({ k }: { k: string }) {
+  const { qs } = useBF();
+  const { p, page, go } = useListState(['sort', 'dir'] as const);
+  const sort = p.sort || 'etd', dir = p.dir || 'desc';
+  const { data: d, error } = useSWR<D>(`/api/bajaj/models/${encodeURIComponent(k)}?page=1`, fetcher, { revalidateOnFocus: false });
+  const gq = (n: number) => { const s = new URLSearchParams(qs); s.set('model', k); s.set('sort', sort); s.set('dir', dir); s.set('page', String(n)); return `/api/bajaj/grid?${s}`; };
+  const { data: g, isValidating } = useSWR<G>(gq(page), fetcher, { keepPreviousData: true });
+  useEffect(() => { if (g && page < g.pages) preload(gq(page + 1), fetcher); }, [g, page]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (error) return <div className="rounded-[14px] bg-white border border-line p-10 text-center"><p className="font-bold">Model not found</p><Link href={withQS('/bajaj/models', qs)} className="text-navy text-[13px] hover:underline">← Back to vehicle models</Link></div>;
+  const a = modelAsset(k);
+  const parts = d?.kind === 'parts';
+  const cbu = d && (d.kind === 'bike' || d.kind === '3w');
+  const crateTxt = d?.crate ? `${m(d.crate[0])} × ${m(d.crate[1])} × ${m(d.crate[2])}` : '—';
+  const callouts = d ? [
+    ...(d.kerbKg ? [{ k: 'Kerb weight', v: `${fmt(d.kerbKg)} kg` }] : []),
+    ...(d.crate ? [{ k: cbu ? 'CBU crate L × W × H' : 'Pallet L × W × H', v: `${crateTxt} m`, est: true }] : []),
+    ...(cbu ? [{ k: 'Units per crate', v: '1 (built-up)' }] : []),
+    ...(d.typicalCbu ? [{ k: cbu ? 'Crates per 40HC' : 'Pallets per 40HC', v: `≈ ${fmt(d.typicalCbu)}`, est: true }] : []),
+  ] : [];
+
   return <div>
-    <Link href="/bajaj/models" className="text-[12px] text-navy hover:underline">← Vehicle models</Link>
-    <BTitle title={d.label} sub={`${d.category ?? ''} · ${d.variants.join(' · ')}`} />
-    <div className="grid lg:grid-cols-[1fr_1.3fr] gap-4">
-      <Card className="!p-0 overflow-hidden"><div className="h-[280px] bg-[linear-gradient(135deg,#0C1238,#1D2665)] relative"><Showcase kind={d.kind} /><div className="absolute top-3 left-3 bg-white/95 rounded-lg p-1.5"><ModelArt model={d.label} kind={d.kind} className="w-[90px] h-auto" /></div></div></Card>
-      <Card title="Shipping profile">
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          <Stat label="Units shipped" value={fmt(d.units)} /><Stat label="Containers" value={fmt(d.containers)} /><Stat label="Work orders" value={fmt(d.wos)} />
-          <Stat label="Kerb weight" value={d.kerbKg ? `${d.kerbKg} kg` : '—'} /><Stat label="Packed / unit (est.)" value={<>{d.estUnitKg ? `${fmt(d.estUnitKg, 0)} kg` : '—'}<Est tip="Median packed weight per unit from the packing-state factors" /></>} />
-          <Stat label="CBU crate (est.)" value={d.crate ? <>{d.crate.map(x => (x / 1000).toFixed(2)).join(' × ')} m<Est tip="Typical crate for this model class (l × w × h)" /></> : '—'} />
-        </div>
-        <div className="lbl !text-[10.5px] mt-4 mb-2">Units per 40-ft equivalent: achieved vs typical CBU fit</div>
-        <div className="space-y-1.5 text-[13px]">{d.upc.map(u => <div key={u.state} className="flex justify-between border-b border-line pb-1"><span>{u.state}</span><span className="font-bold tabular-nums">{fmt(u.achieved, 1)}</span></div>)}
-          {d.typicalCbu != null && <div className="flex justify-between text-mute"><span>Typical CBU crates per 40HC <Est tip="Crates laid flat on the floor, stacked where height allows" /></span><span className="tabular-nums">{d.typicalCbu}</span></div>}</div>
+    <Link href={withQS('/bajaj/models', qs)} className="text-[12px] text-navy hover:underline">← Vehicle models</Link>
+    {d ? <BTitle title={d.label} sub={<span className="flex flex-wrap items-center gap-x-2 gap-y-1">{(CAT[d.category ?? ''] ?? d.category ?? 'Model') !== d.label && <span>{CAT[d.category ?? ''] ?? d.category ?? 'Model'}</span>}{d.variants.length > 0 && <><span className="text-line">|</span><span className="text-mute">Variants</span>{d.variants.slice(0, 3).map(v => <span key={v} className="inline-flex items-center h-[22px] px-2 rounded-full bg-mist text-navy font-bold text-[11.5px] whitespace-nowrap">{v}</span>)}{d.variants.length > 3 && <span title={d.variants.slice(3).join(' · ')} className="inline-flex items-center h-[22px] px-2 rounded-full bg-ice text-mute font-bold text-[11.5px] cursor-help">+{d.variants.length - 3} more</span>}</>}</span>} count={g?.total ?? null} noun="work orders" />
+      : <div className="mb-5"><div className="skel h-8 w-64" /><div className="skel h-4 w-96 mt-3" /></div>}
+
+    {/* hero: showcase + spec panel, equal height */}
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-4 items-stretch">
+      <Card className="!p-0 overflow-hidden"><div className="relative h-[360px] sm:h-[440px] lg:h-full lg:min-h-[470px]">
+        {d ? <Showcase kind={d.kind} family={k} label={d.label} crate={d.crate} callouts={callouts} packLabel={d.typicalCbu ? `≈ ${fmt(d.typicalCbu)} crates per 40HC · est.` : null} /> : <div className="skel w-full h-full !rounded-none" />}
+      </div></Card>
+      <Card title="Shipping profile" right={d && <span className="text-[12px] text-mute">all work orders for this model</span>} className="flex flex-col">
+        {!d ? <div className="grid grid-cols-2 gap-2">{Array.from({ length: 8 }, (_, i) => <div key={i} className="skel h-[58px]" />)}</div> : <>
+          <div className="grid grid-cols-2 gap-2">
+            {parts ? <>
+              <Spec label="Packing">Cartons on pallets</Spec>
+              <Spec label="Cargo weight">{fmt(d.estT, 0)} t<Est tip="Sum of the estimated packed weight across this model’s work orders" /></Spec>
+              <Spec label="Pallet L×W×H (m)" tip="Typical export pallet with cartons">{crateTxt}{d.crate && <Est tip="Typical export pallet footprint and stack height, not measured" />}</Spec>
+              <Spec label="Pallets per 40HC" tip="Pallets on the floor, stacked where the height allows">{d.typicalCbu ? <>≈ {fmt(d.typicalCbu)}<Est tip="Pallets on the floor, stacked where the height allows" /></> : '—'}</Spec>
+            </> : <>
+              <Spec label="Kerb weight">{d.kerbKg ? `${fmt(d.kerbKg)} kg` : '—'}</Spec>
+              <Spec label="Packed per unit">{d.estUnitKg ? <>{fmt(d.estUnitKg)} kg<Est tip="Median packed weight per unit across this model’s work orders (kerb weight plus packing for its pack state)" /></> : '—'}</Spec>
+              <Spec label="Crate L×W×H (m)" tip="Typical crate for this model class">{crateTxt}{d.crate && <Est tip="Typical crate dimensions for this model class, not measured" />}</Spec>
+              <Spec label="Units per crate">1 · built-up</Spec>
+              <Spec label="Crates per 40HC" tip="Crates laid on the floor, stacked where the height allows">{d.typicalCbu ? <>≈ {fmt(d.typicalCbu)}<Est tip="Crates laid flat on the floor, stacked where height allows" /></> : '—'}</Spec>
+            </>}
+            {!parts && <Spec label="Work orders">{fmt(d.wos)}</Spec>}
+            {parts ? <><Spec label="Work orders">{fmt(d.wos)}</Spec><Spec label="Containers">{fmt(d.containers)}</Spec></> : <><Spec label="Units shipped">{fmt(d.units)}</Spec><Spec label="Containers">{fmt(d.containers)}</Spec></>}
+            {parts && <><Spec label="TEU">{fmt(d.teu)}</Spec><Spec label="Countries">{d.topDest.length}{d.topDest.length >= 5 ? '+' : ''}</Spec></>}
+          </div>
+          <div className="mt-4">
+            <div className="lbl !text-[10.5px] mb-1.5">Destinations</div>
+            <div className="flex flex-wrap gap-1.5">{d.topDest.length ? d.topDest.map(t => <span key={t.country} className="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-full bg-ice text-[12px] font-semibold text-ink"><Flag c={t.country} />{t.country}<span className="text-mute font-normal tabular-nums">{fmt(t.containers)}</span></span>) : <span className="text-[13px] text-mute">No destinations on the work orders</span>}</div>
+          </div>
+          {d.upc.length > 0 && <div className="mt-4 lg:mt-auto pt-3">
+            <div className="lbl !text-[10.5px] mb-1.5" title="Units shipped ÷ 40-ft equivalent containers, by pack state">Achieved units per 40-ft container</div>
+            <div className="divide-y divide-line text-[13px]">{d.upc.map(u => <div key={u.state} className="flex justify-between py-1.5"><span className="text-ink">{STATE[u.state] ?? u.state}</span><span className="font-bold tabular-nums">{u.achieved != null ? fmt(u.achieved, 0) : '—'}</span></div>)}</div>
+          </div>}
+        </>}
       </Card>
     </div>
-    <div className="grid lg:grid-cols-[1.5fr_1fr] gap-4 mt-4">
-      <Card title="Monthly volume" right={<span className="text-[12px] text-mute">units (or containers for parts)</span>}><VBars data={d.trend.map(t => ({ label: t.label, v: t.v }))} series={[{ key: 'v', label: 'Units', color: '#2D3688' }]} height={240} /></Card>
-      <Card title="Top destinations"><BarList rows={d.topDest.map(t => ({ label: <><Flag c={t.country} />{t.country}</>, v: t.containers, key: t.country }))} fmtv={v => `${fmt(v)} cntr`} /></Card>
+
+    <SectionTitle sub="every work order for this model, by stuffing month">Volume & destinations</SectionTitle>
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-4 items-stretch">
+      <Card title="Monthly volume" right={<span className="text-[12px] text-mute">{parts ? 'containers' : 'units'} by stuffing month</span>}>
+        {d ? d.trend.length ? <VBars data={d.trend.map(t => ({ label: monLabel(t.label), v: t.v }))} series={[{ key: 'v', label: parts ? 'Containers' : 'Units', color: '#2D3688' }]} height={260} highlightLast={false} /> : <p className="text-[13px] text-mute py-16 text-center">No dated work orders for this model</p> : <div className="skel h-[260px]" />}
+      </Card>
+      <Card title="Top destinations" right={<span className="text-[12px] text-mute">containers</span>} className="flex flex-col">
+        <BarList rows={d?.topDest.map(t => ({ label: <><Flag c={t.country} />{t.country}</>, v: t.containers, key: t.country }))} fmtv={v => fmt(v)} />
+        {d && <div className="mt-auto pt-5">
+          <div className="grid grid-cols-3 gap-2">
+            <Spec label="TEU">{fmt(d.teu)}</Spec>
+            <Spec label="Weight">{fmt(d.estT, 0)} t<Est tip="Sum of the estimated packed weight across this model’s work orders" /></Spec>
+            <Spec label={parts ? 'Work orders' : 'Avg load'} tip={parts ? undefined : 'Average units per container across this model’s work orders'}>{parts ? fmt(d.wos) : d.containers ? <>{fmt(d.units / d.containers, 0)}<span className="text-[12px] font-normal text-mute ml-1">units</span></> : '—'}</Spec>
+          </div>
+          <p className="text-[12px] text-mute mt-3">{d.topDest.length < 5 ? `Shipped to ${d.topDest.length} ${d.topDest.length === 1 ? 'country' : 'countries'}` : 'Top 5 destination countries'} · {fmt(d.containers)} {d.containers === 1 ? 'container' : 'containers'} in total</p>
+        </div>}
+      </Card>
     </div>
-    <Card title="Work orders" className="mt-4"><WOTable rows={d.rows} loading={isValidating} /><Pager page={d.page} pages={d.pages} total={d.total} set={setPage} /></Card>
+
+    <SectionTitle sub="for the filters above">Work orders</SectionTitle>
+    <Card className="!p-0 overflow-hidden">
+      <WOTable rows={g?.rows} loading={isValidating && !!g} cols={['wo', 'qty', 'cont', 'dest', 'line', 'etd', 'eta', 'slip', 'status']} sort={sort} dir={dir}
+        onSort={id => go(nextSort({ sort, dir }, id, TEXT_SORTS))} empty="No work orders for this model under the current filters." />
+      {g && <PagerBar page={g.page} pages={g.pages} total={g.total} per={g.per} go={n => go({ page: String(n) })} next={g.page < g.pages ? gq(g.page + 1) : undefined} noun="work orders" />}
+    </Card>
+    <p className="text-[11.5px] text-mute mt-3">Imagery: {a.exact ? 'photo of this model' : `photo shows ${a.depicts}`} by {a.credit.author} ({a.credit.license}){a.model3d ? ` · 3D: ${a.model3d.name} by ${a.model3d.credit.author.split(' (')[0]} (${a.model3d.credit.license})` : ''} · <Link href="/bajaj/credits" className="text-navy hover:underline">All credits</Link></p>
   </div>;
+}
+
+export default function Page({ params }: { params: Promise<{ key: string }> }) {
+  const { key } = use(params);
+  return <Suspense fallback={<div className="skel h-[600px]" />}><ModelPage k={decodeURIComponent(key)} /></Suspense>;
 }
