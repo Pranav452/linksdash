@@ -41,7 +41,7 @@ function pin(color: string, label: string) {
   return d.firstChild as HTMLElement;
 }
 
-export default function LiveMap({ fleet, focus, onSelect, compact = false, interactive = true }: { fleet: FleetDot[]; focus: Focus; onSelect?: (job: string) => void; compact?: boolean; interactive?: boolean }) {
+export default function LiveMap({ fleet, focus, onSelect, compact = false, interactive = true, start = '2024-12-09T08:47:00Z' }: { fleet: FleetDot[]; focus: Focus; onSelect?: (job: string) => void; compact?: boolean; interactive?: boolean; start?: string }) {
   const box = useRef<HTMLDivElement>(null), map = useRef<MlMap | null>(null), ready = useRef(false);
   const fleetRef = useRef(fleet), focusRef = useRef(focus), selRef = useRef(onSelect);
   const ship = useRef<Marker | null>(null), pins = useRef<Marker[]>([]);
@@ -159,7 +159,7 @@ export default function LiveMap({ fleet, focus, onSelect, compact = false, inter
   useEffect(() => { const m = map.current; if (m && ready.current) (m.getSource('fleet') as GeoJSONSource)?.setData(fleetGeo()); }, [fleet]); // eslint-disable-line react-hooks/exhaustive-deps
   void t0;
 
-  const fleetNow = new Date(Date.parse('2024-12-09T08:47:00Z') + clock);
+  const fleetNow = new Date(Date.parse(start) + clock);
   const btn = 'w-[34px] h-[34px] rounded-[10px] bg-white/95 border border-line text-navy grid place-items-center hover:bg-mist shadow-[0_2px_8px_rgba(15,21,66,.25)]';
   return (
     <div className="absolute inset-0 bg-[#E8ECF6] overflow-hidden">

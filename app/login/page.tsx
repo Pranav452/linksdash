@@ -9,8 +9,9 @@ export default function Login() {
     e.preventDefault(); setBusy(true); setErr('');
     const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
     if (!r.ok) { setErr((await r.json().catch(() => ({}))).error || 'Invalid username or password'); setBusy(false); return; }
+    const home = (await r.json().catch(() => ({}))).home || '/overview';
     const next = new URLSearchParams(location.search).get('next');
-    location.href = next && next.startsWith('/') && !next.startsWith('//') ? next : '/overview';
+    location.href = next && next.startsWith('/') && !next.startsWith('//') ? next : home;
   }
   return (
     <main className="min-h-dvh grid lg:grid-cols-[1.1fr_1fr]">
