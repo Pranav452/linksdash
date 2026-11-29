@@ -192,7 +192,7 @@ function Director({ prog, mode, size, compact, box }: { prog: React.RefObject<St
     return { t, dir, d };
   }, [box, size, compact, vw, vh, camera]);
   useEffect(() => { follow.current = true; invalidate(); }, [home, invalidate]);
-  const pack = useMemo(() => ({ t: new THREE.Vector3(-3.4, 0.9, 0), dir: new THREE.Vector3(0.3, 0.42, 1.0).normalize(), d: 9.6 * Math.max(1, 1.9 / (vw / Math.max(1, vh))) }), [vw, vh]);
+  const pack = useMemo(() => ({ t: new THREE.Vector3(-6.6, 1.0, 0), dir: new THREE.Vector3(0.38, 0.45, 1.0).normalize(), d: 14.5 * Math.max(1, 1.9 / (vw / Math.max(1, vh))) }), [vw, vh]);
   const follow = useRef(true); const lastP = useRef(-1); const lastMode = useRef(mode);
   const pt = useMemo(() => ({ t: new THREE.Vector3(), p: new THREE.Vector3() }), []);
   useFrame((_, dt) => {

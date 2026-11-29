@@ -19,7 +19,7 @@ export function BScopeLine({ count, noun = 'work orders' }: { count?: number | n
       <span className="inline-flex items-center gap-1.5 font-bold text-ink"><span className="w-5 h-5 rounded-full bg-navy text-white text-[10px] grid place-items-center">B</span>{f.tab || 'All business lines'}</span>
       <span>·</span><span>{f.country || 'All destinations'}</span><span>·</span><span>{f.line || 'All lines'}</span><span>·</span><span>{etd}</span>
       {more > 0 && <><span>·</span><span className="text-navy font-semibold">+{more} more filter{more > 1 ? 's' : ''}</span></>}
-      <span>·</span><span className="font-bold text-ink tabular-nums">{n == null ? '…' : `${fmt(n)} ${n === 1 ? noun.replace(/s/, '') : noun}`}</span>
+      <span>·</span><span className="font-bold text-ink tabular-nums">{n == null ? '…' : `${fmt(n)} ${Number(n) === 1 ? noun.replace(/s$/, '') : noun}`}</span>
     </div>
   );
 }
