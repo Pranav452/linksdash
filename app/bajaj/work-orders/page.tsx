@@ -23,7 +23,7 @@ const BUILTIN: View[] = [
   { name: 'Has detention', cols: ['wo', 'model', 'cont', 'dest', 'line', 'agent', 'etd', 'detention', 'status'], params: 'flag=detention&sort=detention&dir=desc' },
   { name: 'Estimated ETA', cols: ['wo', 'model', 'cont', 'dest', 'line', 'etd', 'eta', 'status'], params: 'flag=est&sort=eta&dir=asc' },
 ].map(v => ({ ...v, builtin: true }));
-const TEXT = ['wo', 'model', 'dest', 'line', 'agent', 'plant', 'booking', 'tab', 'ctype'];
+const TEXT = ['wo', 'model', 'dest', 'line', 'agent', 'plant', 'booking', 'tab', 'ctype', 'consignee'];
 const CK = 'bajaj.wo.cols', VK = 'bajaj.wo.views';
 
 function Grid() {
@@ -55,7 +55,7 @@ function Grid() {
       actions={<ExportB extra={exportExtra} title="Work_orders" label="Export view" />} />
     <Card className="!p-0 overflow-hidden">
       <div className="p-3 sm:p-4 flex flex-wrap items-center gap-2 border-b border-line">
-        <SearchBox value={p.q} onCommit={v => go({ q: v })} placeholder="WO, container, booking, BL, vessel, PO…" label="Search work orders" />
+        <SearchBox value={p.q} onCommit={v => go({ q: v })} placeholder="WO, consignee, container, BL, vessel, PO…" label="Search work orders" />
         <select aria-label="Model" value={f.model} onChange={e => go({ model: e.target.value })} className={selCls}><option value="">All models</option>{m?.options?.model.map(x => <option key={x.key} value={x.key}>{x.label}</option>)}</select>
         <div className="ml-auto flex items-center gap-2">
           <Menu label={<>{active ? active.name : 'Custom view'} ▾</>} width={250}>{close => <>

@@ -1,6 +1,7 @@
 // Bajaj overview aggregates (server only). Pure functions over the cached dataset; O(n) per request.
 import type { Dataset, WO, Charge, Buffer } from './store';
-import { TODAY } from './store';
+import { TODAY, partyOf, billedOf } from './store';
+import { coreName } from './names';
 import { ctrs, units, cutoff, payBucket, DAY } from './query';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -29,11 +30,26 @@ export const DIMS: Record<string, WoDim | ChDim | BfDim> = {
   cargo: { kind: 'wo', title: 'Cargo types', measure: 'containers', filter: 'cargo', key: w => w.cargo, sub: k => ({ CKD: 'completely knocked down', SKD: 'semi knocked down', PLP: 'parts / kits', SP: 'spare parts', CBU: 'built-up units' } as Record<string, string>)[k] },
   plant: { kind: 'wo', title: 'Plants', measure: 'containers', filter: 'plant', key: w => w.plant, sub: k => (PLANT_RE.test(k) ? undefined : 'unrecognised code') },
   gate: { kind: 'wo', title: 'POL terminals (Nhava Sheva)', measure: 'containers', filter: 'gate', key: w => w.polGate },
+  consignee: { kind: 'wo', title: 'Consignees', measure: 'containers', filter: 'q', key: w => { const n = partyOf(w)?.name; return n ? coreName(n) : null; }, label: (k, ds) => parties(ds).get(k)?.label ?? k, sub: (k, ds) => parties(ds).get(k)?.at },
   model: { kind: 'wo', title: 'Vehicle models', measure: 'units', filter: 'model', key: w => w.family, label: (k, ds) => ds.families[k]?.label ?? k, sub: (k, ds) => ds.families[k]?.category },
   detention: { kind: 'charges', title: 'Detention by destination', measure: 'inr', key: c => c.country },
   buffer: { kind: 'buffer', title: 'Buffer reasons', measure: 'cases', key: b => b.reasonGroup },
 };
 export const NP = 'Not provided';
+/** consignee core name -> most frequent full spelling, place and country; built once per dataset */
+const PARTIES = new WeakMap<Dataset, Map<string, { label: string; at?: string; country: string | null }>>();
+function parties(ds: Dataset) {
+  let m = PARTIES.get(ds); if (m) return m;
+  const top = (c: Map<string, number>) => [...c.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const acc = new Map<string, { names: Map<string, number>; at: Map<string, number>; country: Map<string, number> }>();
+  for (const w of ds.workOrders) {
+    const p = partyOf(w); if (!p) continue; const k = coreName(p.name);
+    const e = acc.get(k) ?? { names: new Map(), at: new Map(), country: new Map() }; acc.set(k, e);
+    const bump = (mm: Map<string, number>, v: string | null | undefined) => { if (v) mm.set(v, (mm.get(v) ?? 0) + 1); };
+    bump(e.names, p.name); bump(e.at, [p.city, p.country].filter(Boolean).join(', ')); bump(e.country, p.country);
+  }
+  m = new Map([...acc.entries()].map(([k, e]) => [k, { label: top(e.names) ?? k, at: top(e.at), country: top(e.country) ?? null }])); PARTIES.set(ds, m); return m;
+}
 
 function woIndex(l: WO[]) { return new Set(l.map(w => w.wo)); }
 export function chargesOf(ds: Dataset, l: WO[]) { const s = woIndex(l); return ds.charges.filter(c => s.has(c.wo)); }
@@ -128,6 +144,8 @@ export function overviewV2(ds: Dataset, l: WO[]) {
     transit,
     carriers: carriers.slice(0, 8),
     buffer: { cases: buffer.length, wos: new Set(buffer.map(b => b.wo)).size, tatMed: med(bufTat), over30: bufTat.filter(x => x > 30).length, reasons: top(breakdown(ds, l, 'buffer'), 8) },
+    billed: (() => { const xs = l.map(billedOf).filter((x): x is number => x != null); return { total: xs.reduce((a, x) => a + x, 0), wos: xs.length, perCtr: (() => { const c = l.reduce((a, w) => a + (billedOf(w) != null ? ctrs(w) : 0), 0); return c ? xs.reduce((a, x) => a + x, 0) / c : null; })() }; })(),
+    consignees: (() => { const r = breakdown(ds, l, 'consignee').filter(x => x.key !== NP), pm = parties(ds); return { rows: r.slice(0, 8).map(x => ({ ...x, country: pm.get(x.key)?.country ?? null })), n: r.length }; })(),
     detention: { cases: charges.length, total: charges.reduce((s, c) => s + (c.total ?? 0), 0), daysMed: med(charges.map(c => c.detentionDays)), perDayMed: med(charges.map(c => c.perDay)), byCountry: top(breakdown(ds, l, 'detention'), 8) },
     docs: [['VGM submitted', cnt(w => !!w.vgm)], ['SI submitted', cnt(w => !!w.si)], ['Shipping bill', cnt(w => !!w.sb)], ['BL issued', cnt(w => !!w.bl)], ['BL dated', cnt(w => !!w.blDate)], ['BL handed over', cnt(w => !!w.blHandover)]].map(([label, v]) => ({ label: label as string, v: pct(v as number, l.length) ?? 0 })),
     pay: (() => { const m = new Map<string, number>(); l.forEach(w => { const k = payBucket(w.payStatus); m.set(k, (m.get(k) ?? 0) + 1); }); return [...m.entries()].map(([label, v]) => ({ label, v })).sort((a, b) => b.v - a.v); })(),

@@ -1,29 +1,30 @@
 'use client';
 import { useState } from 'react';
-import { IN, LK, BD, MM, GB, AO, NG, KH, BR, MZ, ZW, ZM, MG, SG, JP, US, DJ, ET, TW, AR, ID, VN, CO, MA, TH, LA, CA, KR, AU, AF, MX, HU, NZ, CL, TZ, IQ, SO, AE, MY } from 'country-flag-icons/react/3x2';
+import { IN, LK, BD, MM, GB, AO, NG, KH, BR, MZ, ZW, ZM, MG, SG, JP, US, DJ, ET, TW, AR, ID, VN, CO, MA, TH, LA, CA, KR, AU, AF, MX, HU, NZ, CL, TZ, IQ, SO, AE, MY, PA, ZA } from 'country-flag-icons/react/3x2';
 import { Card } from '@/components/ui';
 import { fmt } from '@/lib/client';
 import { dLong, dShort } from '@/lib/bajaj/client';
 
 /* ---------- flags (SVG, not emoji: Windows renders emoji flags as letters) ---------- */
-const FLAGS = { IN, LK, BD, MM, GB, AO, NG, KH, BR, MZ, ZW, ZM, MG, SG, JP, US, DJ, ET, TW, AR, ID, VN, CO, MA, TH, LA, CA, KR, AU, AF, MX, HU, NZ, CL, TZ, IQ, SO, AE, MY };
+const FLAGS = { IN, LK, BD, MM, GB, AO, NG, KH, BR, MZ, ZW, ZM, MG, SG, JP, US, DJ, ET, TW, AR, ID, VN, CO, MA, TH, LA, CA, KR, AU, AF, MX, HU, NZ, CL, TZ, IQ, SO, AE, MY, PA, ZA };
 const ISO: Record<string, keyof typeof FLAGS> = { India: 'IN', 'Sri Lanka': 'LK', Bangladesh: 'BD', Myanmar: 'MM', 'United Kingdom': 'GB', UK: 'GB', Angola: 'AO', Nigeria: 'NG', Cambodia: 'KH', Brazil: 'BR', Mozambique: 'MZ', Zimbabwe: 'ZW', Zambia: 'ZM', Madagascar: 'MG',
   Singapore: 'SG', Japan: 'JP', USA: 'US', Djibouti: 'DJ', Ethiopia: 'ET', Taiwan: 'TW', Argentina: 'AR', Indonesia: 'ID', Vietnam: 'VN', Colombia: 'CO', Morocco: 'MA', Thailand: 'TH', Laos: 'LA', Canada: 'CA', 'South Korea': 'KR', Australia: 'AU',
-  Afghanistan: 'AF', Mexico: 'MX', Hungary: 'HU', 'New Zealand': 'NZ', Chile: 'CL', Tanzania: 'TZ', Iraq: 'IQ', Somaliland: 'SO', 'United Arab Emirates': 'AE', Malaysia: 'MY' };
+  Afghanistan: 'AF', Mexico: 'MX', Hungary: 'HU', 'New Zealand': 'NZ', Chile: 'CL', Tanzania: 'TZ', Iraq: 'IQ', Somaliland: 'SO', 'United Arab Emirates': 'AE', Malaysia: 'MY', Panama: 'PA', 'South Africa': 'ZA' };
 export function FlagIcon({ country, className = '' }: { country: string | null | undefined; className?: string }) {
-  const F = country ? FLAGS[ISO[country]] : undefined;
+  const F = country ? FLAGS[ISO[country] ?? (country.toUpperCase() as keyof typeof FLAGS)] : undefined;
   if (!F) return <span aria-hidden className={`inline-block w-[18px] h-3 rounded-[2px] bg-mist align-[-1px] ${className}`} />;
   return <F title={country ?? ''} className={`inline-block w-[18px] h-3 rounded-[2px] shadow-[0_0_0_1px_rgba(22,28,70,.12)] align-[-1px] ${className}`} />;
 }
 
 /* ---------- provenance badges ---------- */
-export type SrcKind = 'sheet' | 'estimated' | 'carrier-live' | 'reference' | 'derived';
+export type SrcKind = 'sheet' | 'estimated' | 'carrier-live' | 'reference' | 'derived' | 'erp';
 const SRC: Record<SrcKind, [string, string, string]> = {
   sheet: ['sheet', 'bg-ice text-mute', 'From the Bajaj work-order workbook'],
   estimated: ['est.', 'bg-[#FFF4D6] text-[#8A6A00]', 'Estimated'],
   'carrier-live': ['live', 'bg-okbg text-ok', 'Carrier public tracking'],
   reference: ['ref.', 'bg-mist text-navy', 'Published lane reference'],
   derived: ['derived', 'bg-ice text-navy', 'Derived from sheet values'],
+  erp: ['ERP', 'bg-[#ECE8FA] text-[#4B3A9E]', 'From the Links job file'],
 };
 export function SrcBadge({ s, method, className = '' }: { s: SrcKind | null | undefined; method?: string | null; className?: string }) {
   if (!s) return null; const [t, c, d] = SRC[s] ?? SRC.sheet;
@@ -78,6 +79,11 @@ export function Empty({ icon = 'ok', title, body, className = '' }: { icon?: 'ok
 }
 export const Awaiting = () => <span className="inline-flex items-center gap-1.5 h-[22px] px-2.5 rounded-full bg-mist text-navy text-[11.5px] font-bold whitespace-nowrap" title="Bajaj Auto has not yet shared this field; it will appear here once received">
   <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="8" cy="8" r="6.2" /><path d="M8 4.5V8l2.4 1.6" /></svg>Awaiting from Bajaj</span>;
+
+/** "To order" marker: the BL is consigned to the order of a bank; the buyer is the real customer */
+export const ToOrder = ({ className = '' }: { className?: string }) => <span title="Bill of lading consigned to order (bank); the buyer is the customer" className={`inline-flex items-center h-[20px] px-2 rounded-full text-[11px] font-bold whitespace-nowrap bg-[#ECE8FA] text-[#4B3A9E] ${className}`}>To order</span>;
+/** one-line "name · city, country" of a party */
+export const placeOf = (p: { city: string | null; country: string | null } | null | undefined) => (p ? [p.city, p.country].filter(Boolean).join(', ') : '');
 
 /* ---------- formatting ---------- */
 export const sd = (v: number | null | undefined, suf = ' d') => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${fmt(Math.abs(v), Number.isInteger(v) ? 0 : 1)}${suf}`);

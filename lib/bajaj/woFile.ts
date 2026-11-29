@@ -1,10 +1,11 @@
 // Builds the per-work-order analytics file in ONE pass on the server (milestones, legs, benchmarks, docs, provenance).
 import type { Dataset, WO, Src } from './store';
-import { TODAY } from './store';
+import { TODAY, partyOf } from './store';
+import { isOrderParty } from './names';
 import { loadPlan, progressOf, cutoff, ctrs, payBucket, edocBucket } from './query';
 import { benchmarks, legsOf, transitOf, slipOf, co2PerTeu, days, LEGS, type GroupBench } from './woBench';
 
-export type Source = 'sheet' | 'estimated' | 'carrier-live' | 'reference' | 'derived';
+export type Source = 'sheet' | 'estimated' | 'carrier-live' | 'reference' | 'derived' | 'erp';
 export type Milestone = { key: string; label: string; group: string; planned: string | null; plannedLabel?: string; revised?: string | null; actual: string | null; actualEst?: boolean;
   variance: number | null; tone: 'late' | 'early' | 'on' | 'warn' | null; chip: string | null; state: 'done' | 'pending' | 'missing' | 'plan'; src: Source; note?: string };
 
@@ -21,6 +22,10 @@ export function woFile(ds: Dataset, w: WO) {
   const st = STAGE[w.status] ?? 0, stEst = w.statusEst;
   const etaEst = (w.prov.eta?.source ?? 'estimated') === 'estimated', ataEst = (w.prov.ata?.source ?? 'estimated') === 'estimated';
   const departed = w.sob ?? w.atd;
+  const e = w.erp ?? null, party = partyOf(w), hbl = w.hbl ?? e?.hbl ?? null;
+  const erp = e ? { jobs: (e.jobs ?? []).filter(Boolean), consignee: e.consignee?.name && !isOrderParty(e.consignee.name) ? e.consignee : null, toOrder: !!e.toOrder, buyer: e.buyer?.name && !isOrderParty(e.buyer.name) ? e.buyer : null, mbl: e.mbl ?? null, hbl: e.hbl ?? null,
+    freightTerms: e.freightTerms ?? null, exWorks: !!e.exWorks, sailed: e.sailed ?? null,
+    billed: e.billed ? { inr: e.billed.inr ?? 0, allocated: !!e.billed.allocated, invoices: (e.billed.invoices ?? []).slice().sort((a, b) => (a.date ?? '') < (b.date ?? '') ? -1 : 1) } : null } : null;
 
   // ---------- planned vs actual timeline ----------
   const M: Milestone[] = [];
@@ -45,7 +50,7 @@ export function woFile(ds: Dataset, w: WO) {
   add({ key: 'si', label: 'Shipping instructions (SI)', group: 'Documents', planned: w.siCutoff, plannedLabel: 'SI cut-off', actual: w.si, src: 'sheet', ...vs(w.si, w.siCutoff, 'late', 'early') }, 2);
   add({ key: 'vgm', label: 'VGM submitted', group: 'Documents', planned: null, actual: w.vgm, src: 'sheet' }, 2);
   add({ key: 'sb', label: 'Shipping bill filed', group: 'Documents', planned: null, actual: w.sbDate, src: 'sheet' }, 2);
-  add({ key: 'departure', label: 'Shipped on board · departure', group: 'Sea', planned: w.doEtd, plannedLabel: 'ETD at D/O', revised: w.curEtd, actual: departed, src: 'sheet', ...vs(departed, w.doEtd, 'slipped', 'early') }, 3);
+  add({ key: 'departure', label: 'Shipped on board · departure', group: 'Sea', planned: w.doEtd, plannedLabel: 'ETD at D/O', revised: w.curEtd, actual: departed, src: !w.sob && w.prov.atd?.source === 'erp' ? 'erp' : 'sheet', ...vs(departed, w.doEtd, 'slipped', 'early') }, 3);
   add({ key: 'blDate', label: 'BL issued', group: 'Documents', planned: null, actual: w.blDate, src: 'sheet' }, 3);
   add({ key: 'blHandover', label: 'BL handed over', group: 'Documents', planned: null, actual: w.blHandover, src: 'sheet', ...(w.blDate && w.blHandover ? { chip: `${days(w.blDate, w.blHandover)} d after BL`, tone: null } : {}) }, 3);
   if (w.courier) add({ key: 'courier', label: 'Documents couriered', group: 'Documents', planned: null, actual: w.courier, src: 'sheet' }, 3);
@@ -79,7 +84,8 @@ export function woFile(ds: Dataset, w: WO) {
     doc('si', 'Shipping instructions (SI)', null, w.si, 2, w.siCutoff ? `cut-off ${w.siCutoff}` : undefined),
     doc('vgm', 'Verified gross mass (VGM)', null, w.vgm, 2),
     doc('sb', 'Shipping bill', w.sb, w.sbDate, 2),
-    doc('bl', 'Bill of lading', w.bl, w.blDate, 3),
+    doc('bl', 'Bill of lading', w.bl ?? erp?.mbl ?? null, w.blDate, 3),
+    ...(hbl ? [doc('hbl', 'House bill of lading', hbl, null, 3)] : []),
     doc('blh', 'BL handover', null, w.blHandover, 3),
     { ...doc('lc', 'Letter of credit', w.lc, w.lcDate, 9), state: (w.lc || w.lcDate ? 'done' : 'na') as 'done' | 'na' },
     ...(w.courier ? [doc('courier', 'Documents couriered', null, w.courier, 3)] : []),
@@ -96,7 +102,9 @@ export function woFile(ds: Dataset, w: WO) {
     P('Quantity', w.qty, 'sheet', sheetM), P('Containers', `${nC} × ${w.ctype ?? '—'}`, 'sheet', sheetM), P('Container numbers', w.containerList.length ? `${w.containerList.length} on sheet, all ISO 6346 checked` : null, 'sheet', `${sheetM}; check digit verified on import`),
     P('Model', w.model ?? w.veh, w.model ? 'derived' : 'sheet', w.model ? `Vehicle text "${w.veh ?? ''}" mapped to model family` : sheetM),
     P('Line / vessel / voyage', [w.line, w.vessel, w.voyage].filter(Boolean).join(' · ') || null, 'sheet', w.vslRaw ? `${sheetM}; vessel column "${w.vslRaw}" split into vessel and voyage` : sheetM),
-    P('Booking / BL', [w.booking, w.bl].filter(Boolean).join(' · ') || null, 'sheet', sheetM),
+    P('Booking / BL', [w.booking, w.bl].filter(Boolean).join(' · ') || null, w.prov.bl?.source === 'erp' ? 'erp' : 'sheet', w.prov.bl?.method ?? sheetM),
+    ...(party ? [P(party.toOrder ? 'Buyer / notify' : 'Consignee', party.name, 'erp', 'Links job file')] : []),
+    ...(erp?.billed ? [P('Freight & charges billed', `INR ${Math.round(erp.billed.inr).toLocaleString('en-IN')}`, 'erp', `Links job file · ${erp.billed.invoices.length} invoice${erp.billed.invoices.length === 1 ? '' : 's'}${erp.billed.allocated ? ' · allocated by container share' : ''}`)] : []),
     P('Milestone dates', `${M.filter(m => m.actual && m.src === 'sheet').length} actual dates`, 'sheet', `${sheetM}; dates normalised to ISO on import`),
     P('Lane distance / typical transit', lane ? `${lane.km.toLocaleString('en-US')} km · ${lane.transit} d` : null, 'reference', lane ? `Sea-route waypoints Nhava Sheva → ${lane.name}${lane.hubName ? ' via ' + lane.hubName : ''}. ${lane.note}` : 'Port of discharge not recognised'),
     P('Weight / volume', w.estKg ? `${Math.round(w.estKg).toLocaleString('en-US')} kg · ${w.estCbm ?? '—'} m³` : null, 'estimated', w.estMethod ?? 'No per-model packing data'),
@@ -111,7 +119,7 @@ export function woFile(ds: Dataset, w: WO) {
   return {
     wo: w.wo, tab: w.tab, status: w.status, statusEst: w.statusEst, model: w.model, veh: w.veh, familyKey: w.family, family: w.family ? ds.families[w.family] ?? null : null, category: w.category, variant: w.variant,
     packState: w.packState, cargo: w.cargo, haz: w.haz, qty: w.qty, nContainers: nC, ctype: w.ctype, teu: w.teu, country: w.country, pod: w.pod, portRaw: w.portRaw, lane,
-    polGate: w.polGate, plant: w.plant, agent: w.agent, transporter: w.transporter, consignee: w.consignee, line: w.line, vessel: w.vessel, voyage: w.voyage, booking: w.booking, bl: w.bl, hbl: w.hbl,
+    polGate: w.polGate, plant: w.plant, agent: w.agent, transporter: w.transporter, consignee: w.consignee, line: w.line, vessel: w.vessel, voyage: w.voyage, booking: w.booking, bl: w.bl, hbl, mbl: erp?.mbl ?? null, erp, party,
     sb: w.sb, sbDate: w.sbDate, ffJob: w.ffJob, po: w.po, lc: w.lc, payStatus: w.payStatus, payBucket: payBucket(w.payStatus), clearance: w.clearance, edoc: w.edoc, edocBucket: edocBucket(w.edoc), remark: w.remark,
     etd: w.etd, atd: w.atd, eta: w.eta, ata: w.ata, doEtd: w.doEtd, curEtd: w.curEtd, gateCutoff: w.gateCutoff, gatedIn: w.gatedIn, prov: w.prov, live: w.live, today: ds.today,
     est: { kg: w.estKg, cbm: w.estCbm, unitKg: w.unitKg, unitCbm: w.unitCbm, volUtil: w.volUtil ?? null, wtUtil: w.wtUtil ?? null, box: w.box ?? null, method: w.estMethod ?? null },
@@ -127,7 +135,7 @@ export function woFile(ds: Dataset, w: WO) {
     milestones: M, stages, progress, seaProgress: sea, containers, plan, docs, provenance,
     corrections: B.corrections.get(w.wo) ?? [],
     buffer, charges, chargeTotals: { total: sum(charges.map(c => c.total)), payable: sum(charges.map(c => c.payable)), detentionDays: sum(charges.map(c => c.detentionDays)) },
-    pending: ['Consignee name', 'Consignee address', 'Incoterms', 'HS code', 'Invoice value'],
+    pending: ['Incoterms', 'HS code', 'Cargo invoice value'],
   };
 }
 export type WOFileData = ReturnType<typeof woFile>;

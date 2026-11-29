@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { Workbook, Worksheet } from 'exceljs';
 import { guard } from '@/lib/bajaj/store';
+import { isOrderParty } from '@/lib/bajaj/names';
 import type { Dataset, WO } from '@/lib/bajaj/store';
 import { filterWOs, parseFilters, ctrs, cutoff, gridRow, sortRows, scopeBuffer, etdSlip } from '@/lib/bajaj/query';
 
@@ -22,7 +23,9 @@ const SECTIONS: Record<string, { sheet: string; cols: Col[] }> = {
     { header: 'WO', key: 'wo', width: 13 }, { header: 'Business line', key: 'tab', width: 20 }, { header: 'Model', key: 'model', width: 22 }, { header: 'Vehicle (sheet)', key: 'veh', width: 26 }, { header: 'Qty', key: 'qty', fmt: '#,##0' },
     { header: 'Containers', key: 'cont', fmt: '#,##0' }, { header: 'Size', key: 'ctype' }, { header: 'TEU', key: 'teu' }, { header: 'Cargo type', key: 'cargo' }, { header: 'Plant', key: 'plant' }, { header: 'Country', key: 'country', width: 16 },
     { header: 'POD', key: 'pod', width: 22 }, { header: 'Line', key: 'line' }, { header: 'Vessel', key: 'vessel', width: 24 }, { header: 'Voyage', key: 'voyage' }, { header: 'POL terminal', key: 'gate' }, { header: 'Agent', key: 'agent', width: 16 }, { header: 'Booking', key: 'booking', width: 16 },
-    { header: 'BL no', key: 'bl', width: 18 }, { header: 'ETD on D/O', key: 'doEtd', fmt: dt, width: 13 }, { header: 'ETD', key: 'etd', fmt: dt, width: 13 }, { header: 'ETD slip (d)', key: 'slip' }, { header: 'ETD source', key: 'etdSrc', width: 26 }, { header: 'ETA', key: 'eta', fmt: dt, width: 13 }, { header: 'ETA source', key: 'etaSrc', width: 14 }, { header: 'ETA method', key: 'etaMethod', width: 50 },
+    { header: 'Consignee', key: 'consignee', width: 32 }, { header: 'Consignee country', key: 'consigneeCountry', width: 16 }, { header: 'Buyer / notify', key: 'buyer', width: 32 }, { header: 'Links job', key: 'jobs', width: 18 },
+    { header: 'BL no', key: 'bl', width: 18 }, { header: 'MBL', key: 'mbl', width: 18 }, { header: 'HBL', key: 'hbl', width: 18 }, { header: 'Freight terms', key: 'terms', width: 14 }, { header: 'Ex-works', key: 'exw', width: 10 },
+    { header: 'Freight & charges billed (INR)', key: 'billed', fmt: '#,##0', width: 24 }, { header: 'Billed by container share', key: 'alloc', width: 22 }, { header: 'ETD on D/O', key: 'doEtd', fmt: dt, width: 13 }, { header: 'ETD', key: 'etd', fmt: dt, width: 13 }, { header: 'ETD slip (d)', key: 'slip' }, { header: 'ETD source', key: 'etdSrc', width: 26 }, { header: 'ETA', key: 'eta', fmt: dt, width: 13 }, { header: 'ETA source', key: 'etaSrc', width: 14 }, { header: 'ETA method', key: 'etaMethod', width: 50 },
     { header: 'Status', key: 'status' }, { header: 'Cut-off', key: 'cutoff' }, { header: 'Buffer stays', key: 'buffer' }, { header: 'Detention payable (INR)', key: 'detention', fmt: '#,##0', width: 20 }, { header: 'HAZ', key: 'haz' }, { header: 'Weight est. (kg)', key: 'kg', fmt: '#,##0' }, { header: 'Volume est. (m³)', key: 'cbm', fmt: '#,##0.0' }, { header: 'Weight method', key: 'wm', width: 50 },
     { header: 'Distance (km)', key: 'km', fmt: '#,##0' }, { header: 'CO2e est. (kg)', key: 'co2', fmt: '#,##0' }, { header: 'CO2e method', key: 'cm', width: 60 },
   ] },
@@ -31,6 +34,10 @@ const SECTIONS: Record<string, { sheet: string; cols: Col[] }> = {
   buffer: { sheet: 'Buffer yard', cols: [{ header: 'WO', key: 'wo', width: 13 }, { header: 'Line', key: 'line' }, { header: 'Agent', key: 'agent' }, { header: 'Containers', key: 'cont' }, { header: 'Stuffed', key: 'stuffed', fmt: dt }, { header: 'Reported', key: 'reported', fmt: dt }, { header: 'TAT to buffer (d)', key: 'tatBuffer' }, { header: 'TAT to gate open (d)', key: 'tatGateOpen' }, { header: 'Reason group', key: 'reasonGroup', width: 26 }, { header: 'Reason', key: 'reason', width: 60 }] },
   charges: { sheet: 'Detention charges', cols: [{ header: 'WO', key: 'wo', width: 13 }, { header: 'Line', key: 'line' }, { header: 'Agent', key: 'agent' }, { header: 'Free days', key: 'freeDays' }, { header: 'Detention days', key: 'detentionDays' }, { header: 'Per day (INR)', key: 'perDay', fmt: '#,##0.00' }, { header: 'Total (INR)', key: 'total', fmt: '#,##0.00' }, { header: 'Payable (INR)', key: 'payable', fmt: '#,##0.00' }, { header: 'Reason group', key: 'reasonGroup', width: 26 }, { header: 'Reason', key: 'reason', width: 60 }] },
 };
+const erpCols = (w: WO) => { const e = w.erp; if (!e) return {};
+  const order = e.toOrder || isOrderParty(e.consignee?.name), buyer = e.buyer?.name && !isOrderParty(e.buyer.name) ? e.buyer : null;
+  return { consignee: order ? 'To order' : e.consignee?.name ?? '', consigneeCountry: order ? buyer?.country ?? '' : e.consignee?.country ?? '', buyer: buyer?.name ?? '', jobs: (e.jobs ?? []).join(', '), mbl: e.mbl ?? '', hbl: w.hbl ?? e.hbl ?? '',
+    terms: e.freightTerms ? `Freight ${e.freightTerms.toLowerCase()}` : '', exw: e.exWorks ? 'Yes' : 'No', billed: e.billed?.inr ?? null, alloc: e.billed ? (e.billed.allocated ? 'Yes' : 'No') : '' }; };
 const podName = (ds: Dataset, w: WO) => (w.pod ? ds.lanes[w.pod]?.name ?? w.portRaw : w.portRaw);
 
 /**
@@ -53,7 +60,7 @@ export async function GET(req: NextRequest) {
   const wb: Workbook = new ExcelJS.Workbook(); wb.creator = 'Links'; wb.created = new Date();
   const rows: Record<string, () => Record<string, unknown>[]> = {
     wos: () => list.map(w => { const r = gridRow(ds, w); return { wo: w.wo, tab: w.tab, model: w.model, veh: w.veh, qty: w.qty, cont: ctrs(w), ctype: w.ctype, teu: w.teu, cargo: w.cargo, plant: w.plant, country: w.country, pod: podName(ds, w), line: w.line, vessel: w.vessel, voyage: w.voyage,
-      gate: w.polGate, agent: w.agent, booking: w.booking, bl: w.bl, doEtd: D(w.doEtd), etd: D(w.etd), slip: etdSlip(w), etdSrc: w.prov.etd?.method ?? '', eta: D(w.eta), etaSrc: w.prov.eta?.source ?? '', etaMethod: w.prov.eta?.method ?? '', status: w.status, cutoff: cutoff(w), buffer: r.buffer || null, detention: r.detention,
+      gate: w.polGate, agent: w.agent, booking: w.booking, bl: w.bl, ...erpCols(w), doEtd: D(w.doEtd), etd: D(w.etd), slip: etdSlip(w), etdSrc: w.prov.etd?.method ?? '', eta: D(w.eta), etaSrc: w.prov.eta?.source ?? '', etaMethod: w.prov.eta?.method ?? '', status: w.status, cutoff: cutoff(w), buffer: r.buffer || null, detention: r.detention,
       haz: w.haz == null ? '' : w.haz ? 'YES' : 'NO', kg: w.estKg, cbm: w.estCbm, wm: w.estMethod ?? '', km: w.distanceKm, co2: w.co2eKg, cm: w.co2Method ?? '' }; }),
     containers: () => list.flatMap(w => w.containerList.map(c => ({ wo: w.wo, no: c.no, ok: c.valid ? 'Valid' : 'Invalid', ctype: w.ctype, line: w.line, booking: w.booking, pod: podName(ds, w) }))),
     milestones: () => list.map(w => Object.fromEntries(MS.map(k => [k, k === 'wo' ? w.wo : D((w as unknown as Record<string, string | null>)[k])]))),

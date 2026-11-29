@@ -4,8 +4,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
 import { verify, tenantOf, SESSION_COOKIE } from '@/lib/auth';
+import { nameCase, isOrderParty, countryName } from './names';
 
-export type Src = { source: 'sheet' | 'carrier-live' | 'estimated'; method: string } | null;
+export type Src = { source: 'sheet' | 'carrier-live' | 'estimated' | 'erp'; method: string } | null;
+export interface Party { name: string; address: string | null; city: string | null; country: string | null }
+export interface ErpInvoice { no: string; date: string | null; cur: string; amount: number; inr: number }
+/** enrichment from the Links job file (all optional: older datasets do not carry it) */
+export interface Erp {
+  jobs: string[]; consignee: Party | null; toOrder: boolean; buyer: Party | null; mbl: string | null; hbl: string | null;
+  freightTerms: 'Collect' | 'Prepaid' | null; exWorks: boolean; billed: { inr: number; invoices: ErpInvoice[]; allocated: boolean } | null; sailed: string | null;
+}
 export interface Ctr { no: string; valid: boolean }
 export interface WO {
   wo: string; tab: string; port: string | null; portRaw: string | null; countryRaw: string | null; country: string | null; pod: string | null; veh: string | null; qty: number | null; cont: number | null; ctype: string | null; cargo: string | null;
@@ -16,8 +24,18 @@ export interface WO {
   family: string | null; model: string | null; category: string | null; variant: string | null; packState: string; nContainers: number | null; estKg: number | null; estCbm: number | null; unitKg: number | null; unitCbm: number | null; estMethod?: string; box?: string;
   volUtil?: number; wtUtil?: number; teu: number; etd: string | null; atd: string | null; eta: string | null; ata: string | null; transitDays: number | null; tsLegs: { date: string; location: string; event: string }[];
   prov: Record<string, Src>; status: 'Arrived' | 'In transit' | 'Gated in' | 'Pre-carriage' | 'Planned'; statusEst: boolean; live: { provider: string; status: string; pod: string; fetchedAt: string; number: string; podConfirmed: boolean; summary: string } | null;
-  distanceKm: number | null; co2eKg: number | null; co2Method?: string; bufferIds: number[];
+  distanceKm: number | null; co2eKg: number | null; co2Method?: string; bufferIds: number[]; erp?: Erp;
 }
+export type WorkOrder = WO;
+/** the party the cargo is really for: the buyer when the BL is consigned to order, else the BL consignee */
+export const partyOf = (w: { erp?: Erp | null }): (Party & { toOrder: boolean }) | null => {
+  const e = w.erp; if (!e) return null;
+  const real = (p: Party | null | undefined) => (p?.name && !isOrderParty(p.name) ? p : null);
+  const toOrder = !!e.toOrder || isOrderParty(e.consignee?.name);
+  const p = toOrder ? real(e.buyer) : real(e.consignee) ?? real(e.buyer);
+  return p ? { ...p, toOrder } : null;
+};
+export const billedOf = (w: { erp?: Erp | null }) => (w.erp?.billed && Number.isFinite(w.erp.billed.inr) ? w.erp.billed.inr : null);
 export interface Buffer { id: number; wo: string; port: string | null; country: string | null; veh: string | null; qty: number | null; cont: number | null; line: string | null; agent: string | null; transporter: string | null; plant: string | null; booking: string | null; gate: string | null; reason: string | null; reasonGroup: string;
   finalStuffing: string | null; plannedVsl: string | null; gateOpen: string | null; portCut: string | null; etd: string | null; pickup: string | null; stuffed: string | null; reported: string | null; actualGateOpen: string | null; actualEtd: string | null; tatBuffer: number | null; tatGateOpen: number | null; haz: boolean; linked: boolean }
 export interface Charge { wo: string; port: string | null; country: string | null; veh: string | null; qty: number | null; cont: number | null; line: string | null; agent: string | null; transporter: string | null; plant: string | null; booking: string | null; gate: string | null; reason: string | null; reasonGroup: string;
@@ -61,7 +79,12 @@ const COLS: [RegExp, string][] = [
 const human = (m: string) => COLS.reduce((s, [re, r]) => s.replace(re, r), m);
 function index(ds: Dataset | null) {
   BY = new Map((ds?.workOrders ?? []).map(w => [w.wo, w]));
-  for (const w of ds?.workOrders ?? []) for (const v of Object.values(w.prov ?? {})) if (v && typeof v.method === 'string') v.method = human(v.method);
+  for (const w of ds?.workOrders ?? []) {
+    for (const v of Object.values(w.prov ?? {})) if (v && typeof v.method === 'string') v.method = human(v.method);
+    const e = w.erp; if (!e) continue;
+    for (const p of [e.consignee, e.buyer]) if (p) { p.name = nameCase(p.name) ?? p.name; p.address = nameCase(p.address); p.city = nameCase(p.city); p.country = countryName(p.country); }
+    if (e.toOrder || isOrderParty(e.consignee?.name)) e.toOrder = true;
+  }
 }
 export const woByNo = (no: string) => BY.get(no);
 

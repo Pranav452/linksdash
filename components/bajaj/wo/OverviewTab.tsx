@@ -2,7 +2,7 @@
 import { Card } from '@/components/ui';
 import { RouteMap } from '@/components/lazy';
 import type { F } from './WOFile';
-import { WTile, Chip, Est, KV, SrcBadge, Empty, sd, dd, dShort, dLong, fmt, type SrcKind } from './parts';
+import { WTile, Chip, Est, KV, SrcBadge, Empty, FlagIcon, ToOrder, sd, dd, dShort, dLong, fmt, type SrcKind } from './parts';
 
 const STRIP = ['doGiven', 'pickup', 'reported', 'gatedIn', 'departure', 'arrival'];
 
@@ -56,12 +56,13 @@ export function OverviewTab({ f, go }: { f: F; go: (t: 'milestones') => void }) 
     <div className="grid xl:grid-cols-3 gap-4 items-stretch">
       <RouteCard f={f} title={`Sea leg · Nhava Sheva → ${f.lane?.name ?? f.portRaw ?? 'port not on sheet'}`} className="xl:col-span-2" />
       <Card title="At a glance" className="h-full">
-        <KV k="Shipping line" v={f.line} /><KV k="Vessel / voyage" v={[f.vessel, f.voyage].filter(Boolean).join(' · ') || null} />
-        <KV k="Booking" v={f.booking} mono copy={f.booking} /><KV k="BL no" v={f.bl} mono copy={f.bl} />
+        <KV k={f.party?.toOrder ? 'Buyer' : 'Consignee'} v={f.party ? <span className="flex items-center justify-end gap-1.5 min-w-0">{f.party.toOrder && <ToOrder className="shrink-0" />}<FlagIcon country={f.party.country} className="shrink-0" /><span className="truncate" title={f.party.name}>{f.party.name}</span><SrcBadge s="erp" className="shrink-0" /></span> : null} />
+        <KV k="Shipping line" v={f.line} /><KV k="Vessel / voyage" v={[f.vessel, f.voyage].filter(Boolean).join(' · ') ? <span className="flex items-center justify-end gap-1.5 min-w-0"><span className="truncate">{[f.vessel, f.voyage].filter(Boolean).join(' · ')}</span>{(f.prov.vessel?.source === 'erp' || f.prov.voyage?.source === 'erp') && <SrcBadge s="erp" method={(f.prov.vessel ?? f.prov.voyage)?.method} className="shrink-0" />}</span> : null} />
+        <KV k="Booking" v={f.booking} mono copy={f.booking} /><KV k="BL no" v={f.bl ? <span className="inline-flex items-center gap-1.5">{f.bl}{f.prov.bl?.source === 'erp' && <SrcBadge s="erp" method={f.prov.bl.method} />}</span> : null} mono copy={f.bl} />
         <KV k="ETD" v={f.etd ? <span className="inline-flex items-center gap-1.5">{dLong(f.etd)}<SrcBadge s={f.prov.etd?.source as SrcKind} method={f.prov.etd?.method} /></span> : null} />
         <KV k="ETA" v={f.eta ? <span className="inline-flex items-center gap-1.5">{dLong(f.eta)}<SrcBadge s={f.prov.eta?.source as SrcKind} method={f.prov.eta?.method} /></span> : null} />
         <KV k="Plant · terminal" v={[f.plant, f.polGate].filter(Boolean).join(' · ') || null} /><KV k="Agent / transporter" v={[f.agent, f.transporter].filter(Boolean).join(' / ') || null} />
-        <KV k="Consignee code" v={f.consignee} /><KV k="Clearance point" v={f.clearance} /><KV k="Line payment" v={f.payBucket === 'Not provided' ? null : f.payBucket} />
+        <KV k="Clearance point" v={f.clearance} /><KV k="Line payment" v={f.payBucket === 'Not provided' ? null : f.payBucket} />
       </Card>
     </div>
   </div>;

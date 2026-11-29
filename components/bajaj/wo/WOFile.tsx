@@ -10,7 +10,7 @@ import { useToast } from '@/components/Export';
 import { BStatus } from '@/components/bajaj/bits';
 import { ModelArt } from '@/components/bajaj/ModelArt';
 import type { WOFileData } from '@/lib/bajaj/woFile';
-import { FlagIcon, CopyBtn, dShort, fmt, unitKind } from './parts';
+import { FlagIcon, CopyBtn, ToOrder, dShort, fmt, unitKind } from './parts';
 import { OverviewTab } from './OverviewTab';
 import { MilestonesTab } from './MilestonesTab';
 import { RoutingTab } from './RoutingTab';
@@ -20,7 +20,7 @@ import { DocumentsTab } from './DocumentsTab';
 import { Co2Tab } from './Co2Tab';
 
 export type F = WOFileData;
-const TABS = [['overview', 'Overview'], ['milestones', 'Milestones'], ['routing', 'Routing'], ['containers', 'Containers'], ['buffer', 'Buffer & detention'], ['documents', 'Documents'], ['co2', 'CO2'] ] as const;
+const TABS = [['overview', 'Overview'], ['milestones', 'Milestones'], ['routing', 'Routing'], ['containers', 'Containers'], ['buffer', 'Charges'], ['documents', 'Documents'], ['co2', 'CO2'] ] as const;
 type TabKey = (typeof TABS)[number][0];
 
 /** keeps the file header pinned directly under the (variable-height) workspace header */
@@ -53,7 +53,7 @@ function Actions({ f, compact }: { f: F; compact: boolean }) {
       const r = await fetch(`/api/bajaj/wo/${enc}/export`); if (!r.ok) throw new Error();
       const blob = await r.blob(), name = r.headers.get('X-File-Name') || `Bajaj_Auto_WO_${f.wo}.xlsx`;
       const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 3000);
-      update(id, { title: `Downloaded ${name}`, body: `Summary, milestones, legs, containers${f.buffer.length ? ', buffer' : ''}${f.charges.length ? ', detention' : ''} sheets`, tone: 'ok', progress: false });
+      update(id, { title: `Downloaded ${name}`, body: `Summary, milestones, legs, containers${f.erp?.billed?.invoices.length ? ', freight invoices' : ''}${f.buffer.length ? ', buffer' : ''}${f.charges.length ? ', detention' : ''} sheets`, tone: 'ok', progress: false });
     } catch { update(id, { title: 'Export failed', body: 'Please try again', tone: 'bad', progress: false }); }
     setBusy(false);
   }
@@ -100,7 +100,7 @@ export default function WOFile({ wo }: { wo: string }) {
   if (error) return <>{back}<div className="mt-4"><ErrorNote msg={String(error.message)} /></div></>;
   if (!f) return <WOFileSkeleton back={back} />;
   const ln = f.lane;
-  const count = (k: TabKey) => k === 'containers' ? f.nContainers : k === 'buffer' ? f.buffer.length + f.charges.length : null;
+  const count = (k: TabKey) => k === 'containers' ? f.nContainers : k === 'buffer' ? f.buffer.length + f.charges.length + (f.erp?.billed?.invoices.length ?? 0) : null;
   return <div>
     {back}
     <div ref={sentinel} className="h-0" />
@@ -123,6 +123,8 @@ export default function WOFile({ wo }: { wo: string }) {
                 : <b className="truncate" title="Discharge port as written on the sheet">{f.portRaw ?? 'Port not on sheet'}</b>}
               {f.country && (!ln || ln.country !== f.country) && <span className="text-mute whitespace-nowrap inline-flex items-center gap-1.5">{ln ? 'for ' : 'destination '}<FlagIcon country={f.country} />{f.country}</span>}
               {ln?.hubName && <span className="text-mute whitespace-nowrap">via {ln.hubName}</span>}
+              {f.party && <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full"><span className="text-mute" aria-hidden>·</span><FlagIcon country={f.party.country} />
+                <b className="truncate max-w-[300px]" title={[f.party.name, f.party.city, f.party.country].filter(Boolean).join(', ')}>{f.party.name}</b>{f.party.toOrder && !stuck && <ToOrder />}</span>}
             </div>
             {!stuck && <div className="text-[12.5px] text-mute mt-0.5 truncate">{(() => { const vv = [f.vessel, f.voyage].filter(Boolean).join(' '), mm = f.model ?? f.veh; const miss = [!f.line && 'line', !vv && 'vessel', !mm && 'model'].filter(Boolean) as string[];
                 const have = [f.line, vv, mm, f.qty != null ? `${fmt(f.qty)} ${f.category === 'parts' ? 'pcs' : 'units'}` : null].filter(Boolean);

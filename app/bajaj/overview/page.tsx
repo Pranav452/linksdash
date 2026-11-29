@@ -66,11 +66,12 @@ export default function Overview() {
       <Tile label="CO2e" tag={<Est tip={EST_TIP.co2} />} v={t?.estCo2T} suf=" t" loading={!d} delay={300} sub={t && t.containers ? `${fmt((t.estCo2T * 1000) / t.containers)} kg per container` : ''} />
     </div>
     <div className="lbl mt-4 mb-2">Execution</div>
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-      <Tile first label="Gate cut-off on time" v={x?.cutoff.pct} dec={1} suf="%" loading={!d} sub={x ? `${fmt(x.cutoff.late)} late · ${fmt(x.cutoff.on + x.cutoff.late)} measured` : ''} />
-      <Tile label="Median ETD slip" v={x?.slip.median} dec={0} pre={x?.slip.median ? '+' : ''} suf=" d" loading={!d} delay={60} sub={x ? `${pctf(x.slip.slippedPct, 0)} of ${fmt(x.slip.n)} WOs slipped` : ''} hint="Days between the ETD given with the DO and the current ETD" />
-      <Tile label="Pick-up → on board" v={x?.legs[3].avg} dec={1} suf=" d" loading={!d} delay={120} sub={x ? `median ${days(x.legs[3].med, 0)} · ${fmt(x.legs[3].n)} WOs` : ''} />
-      <Tile label="Detention cost" v={d ? d.detention.total / 1e5 : undefined} dec={1} pre="₹" suf=" L" loading={!d} delay={180} sub={d ? `${fmt(d.detention.cases)} cases · median ${days(d.detention.daysMed, 0)}` : ''} />
+    <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="col-span-2 lg:col-span-1"><Tile first label="Freight & charges billed" v={d ? d.billed.total / 1e7 : undefined} dec={2} pre="₹" suf=" Cr" loading={!d} sub={d ? `${fmt(d.billed.wos)} work orders` : ''} hint={d?.billed.perCtr != null ? `${inrL(d.billed.perCtr)} per container on average` : undefined} /></div>
+      <Tile label="Gate cut-off on time" v={x?.cutoff.pct} dec={1} suf="%" loading={!d} delay={60} sub={x ? `${fmt(x.cutoff.late)} late · ${fmt(x.cutoff.on + x.cutoff.late)} measured` : ''} />
+      <Tile label="Median ETD slip" v={x?.slip.median} dec={0} pre={x?.slip.median ? '+' : ''} suf=" d" loading={!d} delay={120} sub={x ? `${pctf(x.slip.slippedPct, 0)} of ${fmt(x.slip.n)} WOs slipped` : ''} hint="Days between the ETD given with the DO and the current ETD" />
+      <Tile label="Pick-up → on board" v={x?.legs[3].avg} dec={1} suf=" d" loading={!d} delay={180} sub={x ? `median ${days(x.legs[3].med, 0)} · ${fmt(x.legs[3].n)} WOs` : ''} />
+      <Tile label="Detention cost" v={d ? d.detention.total / 1e5 : undefined} dec={1} pre="₹" suf=" L" loading={!d} delay={240} sub={d ? `${fmt(d.detention.cases)} cases · median ${days(d.detention.daysMed, 0)}` : ''} />
     </div>
 
     <SectionTitle sub="stuffing vs sailing, by container">Volume & flow</SectionTitle>
@@ -96,12 +97,15 @@ export default function Overview() {
       <Card title="Top models" right={<ViewAll n={d?.dims.model.n} shown={6} onClick={() => setDim('model')} />}><BarList rows={d?.dims.model.rows} href={hrefOf(d?.dims.model.rows)} /></Card>
     </div>
 
-    <SectionTitle sub="containers by destination, ports of discharge and transit">Lanes & destinations</SectionTitle>
-    <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
-      <Card title="By destination country" right={<ViewAll n={d?.dims.country.n} onClick={() => setDim('country')} />}><BarList rows={flagRows(d?.dims.country.rows)} href={hrefOf(d?.dims.country.rows)} /></Card>
-      <Card title="By port of discharge" right={<ViewAll n={d?.dims.pod.n} onClick={() => setDim('pod')} />}><BarList rows={d?.dims.pod.rows} href={hrefOf(d?.dims.pod.rows)} /></Card>
-      <Card title={<>Median transit by destination<Est tip={EST_TIP.transit} /></>} right={<Link href={withQS('/bajaj/lanes', qs)} className="text-[12px] font-bold text-navy hover:underline whitespace-nowrap">All lanes →</Link>}>
+    <SectionTitle sub="containers by destination, port of discharge and consignee">Lanes, destinations & consignees</SectionTitle>
+    <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <Card title="By country" right={<ViewAll n={d?.dims.country.n} onClick={() => setDim('country')} />}><BarList rows={flagRows(d?.dims.country.rows)} href={hrefOf(d?.dims.country.rows)} /></Card>
+      <Card title="Discharge ports" right={<ViewAll n={d?.dims.pod.n} onClick={() => setDim('pod')} />}><BarList rows={d?.dims.pod.rows} href={hrefOf(d?.dims.pod.rows)} /></Card>
+      <Card title={<>Median transit<Est tip={EST_TIP.transit} /></>} right={<Link href={withQS('/bajaj/lanes', qs)} className="text-[12px] font-bold text-navy hover:underline whitespace-nowrap">All lanes →</Link>}>
         <BarList rows={flagRows(d?.transit)} fmtv={v => `${fmt(v)} d`} href={hrefOf(d?.transit)} color={PERI} first={NAVY} /></Card>
+      <Card title="Top consignees" right={<ViewAll n={d?.consignees.n} onClick={() => setDim('consignee')} />}>
+        {d && !d.consignees.rows.length ? <p className="text-mute text-sm py-6 text-center">No consignees for the current filters.</p>
+          : <BarList rows={d?.consignees.rows.map(r => ({ ...r, label: <><Flag c={r.country} />{r.label}</>, sub: undefined }))} href={hrefOf(d?.consignees.rows)} />}</Card>
     </div>
 
     <SectionTitle sub="shipping lines and forwarding agents handling Bajaj cargo">Carriers</SectionTitle>

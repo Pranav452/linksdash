@@ -8,11 +8,15 @@ export { BPageHeader, BScopeLine };
 export { SectionTitle as BSection } from '@/components/Page';
 
 type S = { source: string; method: string } | null | undefined;
-/** provenance marker: sheet | carrier live | est. — the tooltip carries the method */
+/** provenance marker: sheet | ERP | carrier live | est. — the tooltip carries the method */
+const SRC_T: Record<string, [string, string, string]> = {
+  estimated: ['est.', 'bg-[#FFF4D6] text-[#8A6A00]', 'Estimated'], 'carrier-live': ['live', 'bg-okbg text-ok', 'Carrier live tracking'],
+  erp: ['ERP', 'bg-[#ECE8FA] text-[#4B3A9E]', 'From the Links job file'], sheet: ['sheet', 'bg-ice text-mute', 'From the work-order sheet'],
+};
 export function Src({ s, className = '' }: { s: S; className?: string }) {
   if (!s) return null;
-  const t = s.source === 'estimated' ? ['est.', 'bg-[#FFF4D6] text-[#8A6A00]'] : s.source === 'carrier-live' ? ['live', 'bg-okbg text-ok'] : ['sheet', 'bg-ice text-mute'];
-  return <span title={`${s.source === 'estimated' ? 'Estimated' : s.source === 'carrier-live' ? 'Carrier live tracking' : 'From the work-order sheet'}: ${s.method}`} className={`inline-flex items-center h-[18px] px-1.5 rounded text-[10.5px] font-bold cursor-help align-middle ${t[1]} ${className}`}>{t[0]}</span>;
+  const t = SRC_T[s.source] ?? SRC_T.sheet;
+  return <span title={s.method ? `${t[2]}: ${s.method}` : t[2]} className={`inline-flex items-center h-[18px] px-1.5 rounded text-[10.5px] font-bold cursor-help align-middle ${t[1]} ${className}`}>{t[0]}</span>;
 }
 export const Est = ({ tip }: { tip: string }) => <span title={tip} className="inline-flex items-center h-[18px] px-1.5 rounded text-[10.5px] font-bold cursor-help align-middle bg-[#FFF4D6] text-[#8A6A00] ml-1">est.</span>;
 /** SVG country flag; `c` is a country name or ISO alpha-2 code */

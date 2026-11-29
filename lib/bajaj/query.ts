@@ -1,5 +1,5 @@
 import type { Dataset, WO, Lane, Charge } from './store';
-import { TODAY } from './store';
+import { TODAY, partyOf, billedOf } from './store';
 import type { LoadPlan, LoadUnit, UnitKind } from '@/components/bajaj/loadTypes';
 
 export const FILTER_KEYS = ['q', 'tab', 'country', 'pod', 'line', 'plant', 'cargo', 'status', 'model', 'gate', 'from', 'to', 'flag'] as const;
@@ -18,7 +18,7 @@ export function chargesOf(ds: Dataset, wo: string): Charge[] {
   return m.get(wo) ?? [];
 }
 const HAY = new WeakMap<WO, string>();
-const hay = (w: WO) => { let h = HAY.get(w); if (h == null) { h = n([w.wo, w.booking, w.bl, w.vessel, w.voyage, w.veh, w.model, w.country, w.portRaw, w.po, w.ffJob, w.sb, ...w.containerList.map(c => c.no)].filter(Boolean).join('|')); HAY.set(w, h); } return h; };
+const hay = (w: WO) => { let h = HAY.get(w); if (h == null) { h = n([w.wo, w.booking, w.bl, w.vessel, w.voyage, w.veh, w.model, w.country, w.portRaw, w.po, w.ffJob, w.sb, w.hbl, w.erp?.consignee?.name, w.erp?.buyer?.name, w.erp?.mbl, w.erp?.hbl, ...(w.erp?.jobs ?? []), ...w.containerList.map(c => c.no)].filter(Boolean).join('|')); HAY.set(w, h); } return h; };
 
 /** ETD slip in days: ETD on the D/O (planned) -> current ETD (or actual departure when no current ETD) */
 export const etdSlip = (w: WO) => { const c = w.curEtd ?? w.atd; return w.doEtd && c ? Math.round((Date.parse(c) - Date.parse(w.doEtd)) / 86400000) : null; };
@@ -110,10 +110,11 @@ export function overview(ds: Dataset, l: WO[]) {
 }
 
 export function gridRow(ds: Dataset, w: WO) {
-  const ch = chargesOf(ds, w.wo);
+  const ch = chargesOf(ds, w.wo), pt = partyOf(w);
   return { wo: w.wo, tab: w.tab, model: w.model, family: w.family, category: w.category, veh: w.veh, qty: w.qty, cont: ctrs(w), ctype: w.ctype, cargo: w.cargo, country: w.country, pod: w.pod, podName: w.pod ? ds.lanes[w.pod]?.name ?? w.portRaw : w.portRaw,
     line: w.line, vessel: w.vessel, voyage: w.voyage, plant: w.plant, gate: w.polGate, stuffing: w.stuffing, etd: w.etd, eta: w.eta, etaSrc: w.prov.eta?.source ?? null, etaMethod: w.prov.eta?.method ?? null, status: w.status, statusEst: w.statusEst, haz: w.haz, cutoff: cutoff(w),
-    agent: w.agent, booking: w.booking, bl: w.bl, teu: w.teu, slip: etdSlip(w), cutoffDays: cutoffDays(w), buffer: w.bufferIds.length, bufferDays: maxBuffer(ds, w), detention: ch.length ? ch.reduce((s, c) => s + (c.payable ?? 0), 0) : null };
+    agent: w.agent, booking: w.booking, bl: w.bl, teu: w.teu, slip: etdSlip(w), cutoffDays: cutoffDays(w), buffer: w.bufferIds.length, bufferDays: maxBuffer(ds, w), detention: ch.length ? ch.reduce((s, c) => s + (c.payable ?? 0), 0) : null,
+    consignee: pt?.name ?? null, consigneeAt: pt ? [pt.city, pt.country].filter(Boolean).join(', ') || null : null, consigneeCountry: pt?.country ?? null, toOrder: pt?.toOrder ?? false, billed: billedOf(w), billedAlloc: !!w.erp?.billed?.allocated };
 }
 export type GridRowT = ReturnType<typeof gridRow>;
 const str = (v: string | null | undefined) => v ?? '';
@@ -121,7 +122,7 @@ const str = (v: string | null | undefined) => v ?? '';
 export const SORTS: Record<string, (r: GridRowT) => string | number | null> = {
   wo: r => r.wo, model: r => r.model, qty: r => r.qty, cont: r => r.cont, ctype: r => r.ctype, dest: r => r.podName, country: r => r.country, line: r => r.line, plant: r => r.plant, agent: r => r.agent,
   stuffing: r => r.stuffing, etd: r => r.etd, eta: r => r.eta, status: r => ['Planned', 'Pre-carriage', 'Gated in', 'In transit', 'Arrived'].indexOf(r.status), slip: r => r.slip, cutoff: r => r.cutoffDays,
-  buffer: r => r.bufferDays, detention: r => r.detention, booking: r => r.booking, tab: r => r.tab, teu: r => r.teu,
+  buffer: r => r.bufferDays, detention: r => r.detention, consignee: r => r.consignee?.toLowerCase() ?? null, billed: r => r.billed, booking: r => r.booking, tab: r => r.tab, teu: r => r.teu,
 };
 export function sortRows(rows: GridRowT[], sort: string | null, dir: string | null) {
   const k = SORTS[sort ?? 'etd'] ?? SORTS.etd, d = dir === 'asc' ? 1 : -1;
