@@ -15,7 +15,7 @@ function sheet(wb: Workbook, name: string, cols: { header: string; key: string; 
   return ws;
 }
 
-/** GET /api/bajaj/wo/:wo/export — one-work-order pack: summary, milestones, legs vs benchmarks, containers, buffer, detention, provenance */
+/** GET /api/bajaj/wo/:wo/export — one-work-order pack: summary, milestones, legs vs benchmarks, containers, buffer, detention */
 export async function GET(req: NextRequest, ctx: { params: Promise<{ wo: string }> }) {
   const g = await guard(req); if (g instanceof NextResponse) return g;
   const no = decodeURIComponent((await ctx.params).wo).toUpperCase();
@@ -48,7 +48,6 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ wo: string 
     f.buffer.map(b => ({ ...b, stuffed: D(b.stuffed), reported: D(b.reported), gateOpen: D(b.gateOpen), actualGateOpen: D(b.actualGateOpen), etd: D(b.etd), actualEtd: D(b.actualEtd) })));
   if (f.charges.length) sheet(wb, 'Detention charges', [{ header: 'Reason', key: 'reason', width: 60 }, { header: 'Gate in', key: 'gateIn', fmt: dt }, { header: 'Total days', key: 'totalDays' }, { header: 'Free days', key: 'freeDays' }, { header: 'Detention days', key: 'detentionDays' }, { header: 'Per day (INR)', key: 'perDay', fmt: '#,##0.00' }, { header: 'Total (INR)', key: 'total', fmt: '#,##0.00' }, { header: 'Payable (INR)', key: 'payable', fmt: '#,##0.00' }],
     f.charges.map(c => ({ ...c, gateIn: D(c.gateIn) })));
-  sheet(wb, 'Provenance', [{ header: 'Field', key: 'field', width: 28 }, { header: 'Value', key: 'value', width: 36 }, { header: 'Source', key: 'source', width: 14 }, { header: 'Method', key: 'method', width: 90 }], f.provenance);
   const buf = await wb.xlsx.writeBuffer();
   const name = `Bajaj_Auto_WO_${f.wo}_${g.ds.today}.xlsx`.replace(/[^\w.-]+/g, '_');
   return new Response(new Uint8Array(buf as ArrayBuffer), { headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${name}"`, 'X-Row-Count': '1', 'X-File-Name': name } });

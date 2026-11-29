@@ -162,17 +162,6 @@ export default function Overview() {
       </Card>
     </div>
 
-    <SectionTitle sub="where each number comes from">Data confidence</SectionTitle>
-    <Card>
-      {d ? (() => { const c = d.confidence, n = d.n || 1;
-        const col = (title: string, lead: string, leadSub: string, parts: { label: string; v: number; color: string; tag?: React.ReactNode }[]) => <div className="min-w-0">
-          <div className="lbl !text-[10.5px]">{title}</div><div className="flex items-baseline gap-2 mt-1 mb-3"><span className="num text-[26px]">{lead}</span><span className="text-[12px] text-mute">{leadSub}</span></div><StackBar parts={parts} /></div>;
-        return <><div className="grid md:grid-cols-3 gap-6 md:gap-0 md:[&>*+*]:border-l md:[&>*+*]:border-line md:[&>*+*]:pl-8 md:[&>*:not(:last-child)]:pr-8">
-          {col('Arrival estimate (ETA)', pctf(((c.eta.sheet + c.eta.live) / n) * 100, 0), 'from the sheet or the carrier', [{ label: 'Work-order sheet', v: c.eta.sheet, color: NAVY }, { label: 'Carrier live', v: c.eta.live, color: OK }, { label: 'Estimated', v: c.eta.est, color: GOLD, tag: <Est tip={EST_TIP.eta} /> }, { label: 'No ETA', v: c.eta.none, color: PALE }])}
-          {col('Arrival date (ATA)', pctf((c.ata.sheet / n) * 100, 0), 'confirmed on the sheet', [{ label: 'Work-order sheet', v: c.ata.sheet, color: NAVY }, { label: 'Carrier live', v: c.ata.live, color: OK }, { label: 'Estimated', v: c.ata.est, color: GOLD, tag: <Est tip="Assumed arrival: ETA has passed and no later carrier event exists." /> }, { label: 'Not arrived / no date', v: c.ata.none, color: PALE }])}
-          {col('Work-order status', pctf(((c.status.live + c.status.milestones) / n) * 100, 0), 'from actual milestones or the carrier', [{ label: 'Carrier live', v: c.status.live, color: OK }, { label: 'Actual milestones', v: c.status.milestones, color: NAVY }, { label: 'Estimated dates', v: c.status.est, color: GOLD, tag: <Est tip={EST_TIP.status} /> }])}</div>
-          <p className="text-[12px] text-mute border-t border-line pt-3 mt-5">{fmt(c.liveQueried)} work orders are tracked on carrier websites. Cargo weight, volume and CO2e are estimated for {fmt(c.weightEst)} work orders<Est tip={EST_TIP.weight} />; consignee details, Incoterms and invoice values are awaiting from Bajaj.</p></>; })() : <div className="skel h-[180px]" />}
-    </Card>
 
     </>}
     <BreakdownDrawer dim={dim} onClose={close} />

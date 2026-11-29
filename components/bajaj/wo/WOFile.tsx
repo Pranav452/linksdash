@@ -18,10 +18,9 @@ import { ContainersTab } from './ContainersTab';
 import { BufferTab } from './BufferTab';
 import { DocumentsTab } from './DocumentsTab';
 import { Co2Tab } from './Co2Tab';
-import { ProvenanceTab } from './ProvenanceTab';
 
 export type F = WOFileData;
-const TABS = [['overview', 'Overview'], ['milestones', 'Milestones'], ['routing', 'Routing'], ['containers', 'Containers'], ['buffer', 'Buffer & detention'], ['documents', 'Documents'], ['co2', 'CO2'], ['provenance', 'Data provenance']] as const;
+const TABS = [['overview', 'Overview'], ['milestones', 'Milestones'], ['routing', 'Routing'], ['containers', 'Containers'], ['buffer', 'Buffer & detention'], ['documents', 'Documents'], ['co2', 'CO2'] ] as const;
 type TabKey = (typeof TABS)[number][0];
 
 /** keeps the file header pinned directly under the (variable-height) workspace header */
@@ -54,7 +53,7 @@ function Actions({ f, compact }: { f: F; compact: boolean }) {
       const r = await fetch(`/api/bajaj/wo/${enc}/export`); if (!r.ok) throw new Error();
       const blob = await r.blob(), name = r.headers.get('X-File-Name') || `Bajaj_Auto_WO_${f.wo}.xlsx`;
       const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 3000);
-      update(id, { title: `Downloaded ${name}`, body: `Summary, milestones, legs, containers${f.buffer.length ? ', buffer' : ''}${f.charges.length ? ', detention' : ''} and provenance sheets`, tone: 'ok', progress: false });
+      update(id, { title: `Downloaded ${name}`, body: `Summary, milestones, legs, containers${f.buffer.length ? ', buffer' : ''}${f.charges.length ? ', detention' : ''} sheets`, tone: 'ok', progress: false });
     } catch { update(id, { title: 'Export failed', body: 'Please try again', tone: 'bad', progress: false }); }
     setBusy(false);
   }
@@ -101,7 +100,7 @@ export default function WOFile({ wo }: { wo: string }) {
   if (error) return <>{back}<div className="mt-4"><ErrorNote msg={String(error.message)} /></div></>;
   if (!f) return <WOFileSkeleton back={back} />;
   const ln = f.lane;
-  const count = (k: TabKey) => k === 'containers' ? f.nContainers : k === 'buffer' ? f.buffer.length + f.charges.length : k === 'provenance' ? f.corrections.length || null : null;
+  const count = (k: TabKey) => k === 'containers' ? f.nContainers : k === 'buffer' ? f.buffer.length + f.charges.length : null;
   return <div>
     {back}
     <div ref={sentinel} className="h-0" />
@@ -147,7 +146,6 @@ export default function WOFile({ wo }: { wo: string }) {
       {tab === 'buffer' && <BufferTab f={f} />}
       {tab === 'documents' && <DocumentsTab f={f} />}
       {tab === 'co2' && <Co2Tab f={f} />}
-      {tab === 'provenance' && <ProvenanceTab f={f} />}
     </div>
   </div>;
 }

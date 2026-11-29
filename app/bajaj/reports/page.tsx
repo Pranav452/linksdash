@@ -13,7 +13,7 @@ type Sec = { sheet: string; rows: number; cols: string[] };
 type Prev = { sections: Record<string, Sec>; today: string };
 type Rec = { name: string; rows: number; size: number; at: string; report: string };
 const T = [
-  { id: 'wos', a: 'Work orders', b: 'Every work order in scope with model, route, schedule, ETA provenance, exception flags and estimate methods', sections: ['wos'], kind: 'bars' },
+  { id: 'wos', a: 'Work orders', b: 'Every work order in scope with model, route, schedule, ETA and exception flags', sections: ['wos'], kind: 'bars' },
   { id: 'containers', a: 'Containers', b: 'One row per container number with ISO 6346 check-digit validation, size, line and booking', sections: ['containers'], kind: 'grid' },
   { id: 'milestones', a: 'Export milestones', b: 'D/O → gate open → pick-up → dispatch → reported → gated in → SI / VGM → SOB → BL → courier', sections: ['milestones'], kind: 'line' },
   { id: 'buffer', a: 'Buffer-yard stays', b: 'Every buffer stay with days in buffer, days to gate open and the reason as written on the sheet', sections: ['buffer'], kind: 'bars' },

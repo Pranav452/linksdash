@@ -1,7 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import type { UnitKind } from './loadTypes';
 import { modelAsset, kindAsset, MODELS_3D, type Model3D } from '@/lib/bajaj/modelAssets';
 import { hasWebGL, useActive, useReducedMotion, useScrollProgress } from './three/hooks';
@@ -57,12 +56,11 @@ export default function ModelShowcase3D({ kind, family, label, crate, callouts =
     {gl && <div className={`absolute inset-0 transition-opacity duration-500 ${ready ? 'opacity-100' : 'opacity-0'}`}>
       <VehicleStage m3={m3} kind={kind} mode={mode === 'photo' ? 'turntable' : mode} prog={prog} crate={crate} autoRotate={spin} compact={!hero} packLabel={packLabel ?? null} kick={kick} onReady={onReady} />
     </div>}
-    {hero && props3d && <div className="absolute left-3 bottom-3 text-[11px] text-mute bg-white/85 backdrop-blur rounded-md px-2 py-1 ring-1 ring-line">Illustration: export cases on a pallet · <Link href="/bajaj/credits" className="text-navy hover:underline">CC0 models</Link></div>}
     {hero && m3 && <>
       <Controls modes={modeList(m3)} mode={mode} pick={pick} p={pUI} set={set} play={play} linked={linked} hint={mode === 'explode' ? 'Scroll to take it apart' : 'Scroll to pack it'} showScrub={mode !== 'turntable'} />
       <div className="absolute right-3 top-3 max-w-[46%] text-right text-[11px] leading-tight text-mute bg-white/85 backdrop-blur rounded-md px-2 py-1 ring-1 ring-line hidden sm:block">
         <div className="font-bold text-ink truncate">{asset.model3d?.id === 'duke' && asset.key === 'KTM_390DUKE' ? '3D scan of this model' : 'Representative 3D model'}</div>
-        <div className="truncate">{m3.name} · {m3.credit.author.split(' (')[0]} · <Link href="/bajaj/credits" className="text-navy hover:underline">{m3.credit.license}</Link></div>
+        <div className="truncate">{m3.name} · {m3.credit.author.split(' (')[0]} · {m3.credit.license}</div>
       </div>
     </>}
   </div>;

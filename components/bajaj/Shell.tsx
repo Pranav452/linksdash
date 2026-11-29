@@ -20,8 +20,7 @@ const NAV: { section: string; items: Item[] }[] = [
     { label: 'Lanes & services', href: '/bajaj/lanes', api: '/api/bajaj/lanes', icon: 'M4 12h6m4 0h6M10 12a2 2 0 104 0 2 2 0 00-4 0M4 12l3-3m-3 3l3 3m13-3l-3-3m3 3l-3 3' },
     { label: 'Buffer & detention', href: '/bajaj/buffer', api: '/api/bajaj/buffer', icon: 'M3 8h18v10H3zM7 8v10M11 8v10M15 8v10M12 3v5' }] },
   { section: 'Output', items: [
-    { label: 'Reports & exports', href: '/bajaj/reports', icon: 'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8' },
-    { label: 'Data quality', href: '/bajaj/quality', icon: 'M9 12l2 2 4-4M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z' }] },
+    { label: 'Reports & exports', href: '/bajaj/reports', icon: 'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8' }] },
 ];
 const ALL = NAV.flatMap(n => n.items);
 const Icon = ({ d }: { d: string }) => <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
@@ -113,7 +112,7 @@ function Chrome({ children }: { children: React.ReactNode }) {
   // model pages: show the model name, not its key (same SWR key as the page, so no extra request)
   const modelKey = extra && path.startsWith('/bajaj/models/') ? extra : null;
   const { data: md } = useSWR<{ label: string }>(modelKey ? `/api/bajaj/models/${encodeURIComponent(modelKey)}?page=1` : null, fetcher, { revalidateOnFocus: false });
-  const crumbs = [sec || 'Workspace', ...(path.startsWith('/bajaj/credits') ? ['Asset credits'] : [cur?.label ?? 'Overview']), ...(extra ? [modelKey ? md?.label ?? '…' : extra] : [])];
+  const crumbs = [sec || 'Workspace', cur?.label ?? 'Overview', ...(extra ? [modelKey ? md?.label ?? '…' : extra] : [])];
   const warm = (t: Item) => { router.prefetch(t.href); if (t.api) preload(withQS(t.api, qs), fetcher); };
   const bleed = path.startsWith('/bajaj/live');
   const side = (
@@ -146,14 +145,13 @@ function Chrome({ children }: { children: React.ReactNode }) {
                 <span className="hidden md:block text-left leading-tight"><span className="block text-[12.5px] font-bold max-w-[140px] truncate">{m?.session.user ?? '…'}</span><span className="block text-[11px] text-mute">Bajaj Auto Ltd</span></span></button>
               {menu && <><div className="fixed inset-0 z-30" onClick={() => setMenu(false)} /><div className="absolute right-0 z-40 mt-2 w-[260px] bg-white rounded-xl border border-line shadow-[0_12px_32px_rgba(15,21,66,.22)] p-2 text-[13px]">
                 <div className="px-3 py-2"><div className="font-bold">{m?.session.user}</div><div className="text-mute text-[12px]">Bajaj Auto Ltd · export workspace</div></div><div className="h-px bg-line my-1" />
-                <Link href="/bajaj/credits" onClick={() => setMenu(false)} className="block px-3 py-2 rounded-lg hover:bg-mist">Asset credits</Link>
                 <button onClick={async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.href = '/login'; }} className="w-full text-left px-3 py-2 rounded-lg hover:bg-mist">Sign out</button></div></>}
             </div>
           </div>
           <FilterBar />
         </header>
         <main className={bleed ? 'flex-1' : 'flex-1 w-full max-w-[1480px] mx-auto px-4 sm:px-6 py-6'}>{m && !m.hasData ? <NoData /> : children}</main>
-        {!bleed && <footer className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[12px] text-mute py-4 px-4 border-t border-line bg-white"><span>© 2026 Links Logistics BV</span><span>·</span><span>Bajaj Auto Ltd workspace</span><span>·</span><span>Values marked <span className="inline-flex items-center h-[16px] px-1 rounded text-[10px] font-bold bg-[#FFF4D6] text-[#8A6A00]">est.</span> are estimates</span><span>·</span><Link href="/bajaj/credits" className="text-navy hover:underline">Asset credits</Link></footer>}
+        {!bleed && <footer className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[12px] text-mute py-4 px-4 border-t border-line bg-white"><span>© 2026 Links Logistics BV</span><span>·</span><span>Bajaj Auto Ltd workspace</span><span>·</span><span>Values marked <span className="inline-flex items-center h-[16px] px-1 rounded text-[10px] font-bold bg-[#FFF4D6] text-[#8A6A00]">est.</span> are estimates</span></footer>}
       </div>
     </div>
   );

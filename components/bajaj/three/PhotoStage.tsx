@@ -1,6 +1,5 @@
 'use client';
 import { useRef, useState } from 'react';
-import Link from 'next/link';
 import type { ModelAsset } from '@/lib/bajaj/modelAssets';
 import { easeInOut, easeOut, seg } from './hooks';
 
@@ -47,7 +46,7 @@ export default function PhotoStage({ asset, label, crate, callouts, p, compact =
         <div className="lbl !text-[10px]">{c.k}</div><div className="font-bold text-[14px] text-ink tabular-nums">{c.v}{c.est && <span className="ml-1 text-[10px] font-bold text-[#8A6A00]">est.</span>}</div></div>; })}
     </div>}
     {!compact && <div className="absolute left-3 bottom-3 max-w-[60%] text-[11px] text-mute bg-white/85 backdrop-blur rounded-md px-2 py-1 ring-1 ring-line truncate" title={`${asset.depicts} — ${asset.credit.author}, ${asset.credit.license}`}>
-      Photo: {asset.exact ? label : asset.depicts} · {asset.credit.author} · <Link href="/bajaj/credits" className="text-navy hover:underline">{asset.credit.license}</Link>
+      Photo: {asset.exact ? label : asset.depicts} · {asset.credit.author} · {asset.credit.license}
     </div>}
     {!compact && cw > 0 && <span className="sr-only">Crate {cl.toFixed(2)} by {cw.toFixed(2)} by {ch.toFixed(2)} metres</span>}
   </div>;

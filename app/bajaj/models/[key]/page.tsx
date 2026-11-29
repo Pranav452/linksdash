@@ -114,7 +114,6 @@ function ModelPage({ k }: { k: string }) {
         onSort={id => go(nextSort({ sort, dir }, id, TEXT_SORTS))} empty="No work orders for this model under the current filters." />
       {g && <PagerBar page={g.page} pages={g.pages} total={g.total} per={g.per} go={n => go({ page: String(n) })} next={g.page < g.pages ? gq(g.page + 1) : undefined} noun="work orders" />}
     </Card>
-    <p className="text-[11.5px] text-mute mt-3">Imagery: {a.exact ? 'photo of this model' : `photo shows ${a.depicts}`} by {a.credit.author} ({a.credit.license}){a.model3d ? ` · 3D: ${a.model3d.name} by ${a.model3d.credit.author.split(' (')[0]} (${a.model3d.credit.license})` : ''} · <Link href="/bajaj/credits" className="text-navy hover:underline">All credits</Link></p>
   </div>;
 }
 

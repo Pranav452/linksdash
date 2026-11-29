@@ -1,4 +1,4 @@
-// Licensed imagery + 3D models for every vehicle family. Every asset here is CC0 / CC BY / CC BY-SA and is credited on /bajaj/credits.
+// Licensed imagery + 3D models for every vehicle family. Every asset here is CC0 / CC BY / CC BY-SA — attribution is shown on the viewer.
 // Files live under public/bajaj/ (served behind the Bajaj session). Photos: Wikimedia Commons (licence verified per file via the Commons API). 3D: Sketchfab (CC BY 4.0) and Poly Pizza / Quaternius (CC0).
 import type { UnitKind } from '@/components/bajaj/loadTypes';
 
