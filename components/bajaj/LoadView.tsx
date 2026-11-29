@@ -8,9 +8,9 @@ import { hasWebGL } from './three/hooks';
 const Container3D = dynamic(() => import('./Container3D'), { ssr: false, loading: () => <div className="skel h-[380px] sm:h-[460px] rounded-[12px]" /> });
 
 /** Estimated container layout: precise 2D plan (default) with a 3D load view one click away. */
-export default function LoadView({ plan }: { plan: LoadPlan | null }) {
+export default function LoadView({ plan, initial = 'plan' }: { plan: LoadPlan | null; initial?: 'plan' | '3d' }) {
   const [gl, setGl] = useState<boolean | null>(null);
-  const [tab, setTab] = useState<'plan' | '3d'>('plan');
+  const [tab, setTab] = useState<'plan' | '3d'>(initial);
   useEffect(() => { setGl(hasWebGL()); }, []);
   if (!plan) return <div className="rounded-[12px] border border-dashed border-line bg-ice p-8 text-center text-[13px] text-mute">No container layout available for this work order.</div>;
   return <div className="min-w-0">

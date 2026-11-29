@@ -13,10 +13,11 @@ import { WOTable, type GridRow } from '@/components/bajaj/WOTable';
 import { useListState, PagerBar, nextSort } from '@/components/bajaj/lists/kit';
 import { monLabel } from '@/components/bajaj/lists/charts';
 import { modelAsset } from '@/lib/bajaj/modelAssets';
-import type { UnitKind } from '@/components/bajaj/loadTypes';
+import type { UnitKind, LoadPlan } from '@/components/bajaj/loadTypes';
+import LoadView from '@/components/bajaj/LoadView';
 
 const Showcase = dynamic(() => import('@/components/bajaj/ModelShowcase3D'), { ssr: false, loading: () => <div className="skel w-full h-full !rounded-none" /> });
-type D = { key: string; label: string; category: string | null; kind: UnitKind; kerbKg: number | null; crate: [number, number, number] | null; estUnitKg: number | null; wos: number; units: number; containers: number; teu: number; estT: number;
+type D = { plan?: LoadPlan | null; planWo?: string | null; key: string; label: string; category: string | null; kind: UnitKind; kerbKg: number | null; crate: [number, number, number] | null; estUnitKg: number | null; wos: number; units: number; containers: number; teu: number; estT: number;
   topDest: { country: string; containers: number }[]; upc: { state: string; achieved: number | null }[]; typicalCbu: number | null; trend: { label: string; v: number }[]; variants: string[]; states?: string[] };
 type G = { total: number; page: number; pages: number; per: number; rows: GridRow[] };
 const CAT: Record<string, string> = { motorcycle: 'Motorcycle', scooter: 'Electric scooter', '3-wheeler': '3-wheeler', parts: 'Spare parts' };
@@ -89,6 +90,13 @@ function ModelPage({ k }: { k: string }) {
         </>}
       </Card>
     </div>
+
+    {d?.plan && <>
+      <SectionTitle sub={`a typical ${d.plan.box} for this model · work order ${d.planWo}`}>Container loading</SectionTitle>
+      <Card><LoadView plan={d.plan} initial="3d" />
+        <div className="mt-3 text-right"><Link href={withQS(`/bajaj/work-orders/${encodeURIComponent(d.planWo ?? '')}`, qs) + (qs ? '&' : '?') + 't=containers'} className="text-[12.5px] font-bold text-navy hover:underline">Open work order {d.planWo} →</Link></div>
+      </Card>
+    </>}
 
     <SectionTitle sub="every work order for this model, by stuffing month">Volume & destinations</SectionTitle>
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] gap-4 items-stretch">

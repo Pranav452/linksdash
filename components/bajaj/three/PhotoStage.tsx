@@ -7,7 +7,7 @@ export type Callout = { k: string; v: string; est?: boolean };
 
 /**
  * Product-film treatment for families with a licensed photo but no free 3D model: layered parallax (pointer tilt),
- * scroll/scrub-driven push-in, a crate outline that draws itself around the vehicle with its packed dimensions, and callouts.
+ * a button/scrub-driven push-in and a crate outline that draws itself around the vehicle with its packed dimensions.
  */
 export default function PhotoStage({ asset, label, crate, callouts, p, compact = false }: { asset: ModelAsset; label: string; crate: [number, number, number] | null; callouts: Callout[]; p: number; compact?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -22,7 +22,7 @@ export default function PhotoStage({ asset, label, crate, callouts, p, compact =
     <div className="absolute inset-x-0 bottom-0 h-[38%] opacity-60 [background-image:linear-gradient(#cfd6e4_1px,transparent_1px),linear-gradient(90deg,#cfd6e4_1px,transparent_1px)] [background-size:44px_44px] [mask-image:linear-gradient(to_top,black,transparent)] [transform:rotateX(62deg)] origin-bottom"
       style={{ translate: `${-tilt.x * 6}px 0` }} />
     {/* photo plate */}
-    <div className={`absolute ${compact ? 'inset-[8%_10%]' : 'left-1/2 md:left-[calc(50%-104px)] top-[9%] w-[min(86%,720px)] md:w-[min(64%,720px)]'} transition-transform duration-300 ease-out`}
+    <div className={`absolute ${compact ? 'inset-[8%_10%]' : 'left-1/2 top-[11%] w-[min(84%,760px)]'} transition-transform duration-300 ease-out`}
       style={{ transform: `${compact ? '' : 'translateX(-50%) '}rotateY(${tilt.x * 4}deg) rotateX(${-tilt.y * 3}deg) scale(${zoom})` }}>
       <div className="relative rounded-[18px] overflow-hidden shadow-[0_30px_60px_-20px_rgba(15,21,66,.45),0_8px_20px_-8px_rgba(15,21,66,.25)] ring-1 ring-white/70 bg-mist" style={{ aspectRatio: '3 / 2' }}>
         <img src={asset.photo ?? asset.thumb} srcSet={asset.photo ? `${asset.thumb} 480w, ${asset.photo} 1600w` : undefined} sizes="(max-width: 640px) 90vw, 720px" alt={label} width={1600} height={1067} className="absolute inset-0 w-full h-full object-cover" style={{ transform: `translate(${-tilt.x * 8}px, ${-tilt.y * 6}px) scale(1.06)` }} />
@@ -40,12 +40,7 @@ export default function PhotoStage({ asset, label, crate, callouts, p, compact =
         </svg>}
       </div>
     </div>
-    {/* callouts */}
-    {!compact && <div className="absolute right-3 top-3 bottom-14 hidden md:flex flex-col justify-center gap-2 w-[190px]">
-      {callouts.map((c, i) => { const k = easeOut(seg(p, 0.35 + i * 0.1, 0.55 + i * 0.1)); return <div key={c.k} className="rounded-[10px] bg-white/92 backdrop-blur px-3 py-2 shadow-sm ring-1 ring-line" style={{ transform: `translateX(${(1 - k) * -6}px)`, boxShadow: k > 0.5 ? '0 6px 18px -8px rgba(45,54,136,.45)' : undefined }}>
-        <div className="lbl !text-[10px]">{c.k}</div><div className="font-bold text-[14px] text-ink tabular-nums">{c.v}{c.est && <span className="ml-1 text-[10px] font-bold text-[#8A6A00]">est.</span>}</div></div>; })}
-    </div>}
-    {!compact && <div className="absolute left-3 bottom-3 max-w-[60%] text-[11px] text-mute bg-white/85 backdrop-blur rounded-md px-2 py-1 ring-1 ring-line truncate" title={`${asset.depicts} — ${asset.credit.author}, ${asset.credit.license}`}>
+    {!compact && <div className="absolute right-3 top-3 max-w-[46%] text-[11px] text-mute bg-white/85 backdrop-blur rounded-md px-2 py-1 ring-1 ring-line truncate hidden sm:block" title={`${asset.depicts} — ${asset.credit.author}, ${asset.credit.license}`}>
       Photo: {asset.exact ? label : asset.depicts} · {asset.credit.author} · {asset.credit.license}
     </div>}
     {!compact && cw > 0 && <span className="sr-only">Crate {cl.toFixed(2)} by {cw.toFixed(2)} by {ch.toFixed(2)} metres</span>}
